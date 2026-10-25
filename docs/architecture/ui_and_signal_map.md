@@ -59,8 +59,8 @@ Minint는 OS 순정 GUI 위젯의 장식적 요소를 배제하고, `fzf`·`lazy
 
 ### 2.1 `ui/log_console.py` (`ConciseLogConsole`)
 
-- **책임**: TUI 규격에 맞춘 메인 콘솔. **렌더 가상화(Y-2c4/Y-5)** 이후 `ConciseLogConsole`은 발행 → `LogStore` ingest 어댑터이고, 실제 행 렌더는 `QListView` + `LogRowModel` + `RowDelegate`가 담당한다.
-- **모델/뷰**: `LogStore`(행 저장소) → `LogRowModel` → `RowDelegate`. **진실은 행 하나뿐이다(D-2, 2026-10-25)** — 엔트리는 발행 시점의 빌드 레시피로만 쓰이고 저장되지 않는다. 같은 엔트리의 행은 `Row.group`이 같고 연속이므로 컴포넌트 제자리 치환은 그룹 경계(`group_bounds`)에서 수행한다. 행 히스토리는 `LogJournal`(sqlite 페이징·무손실 링)이 보장한다.
+- **책임**: TUI 규격에 맞춘 메인 콘솔. **렌더 가상화(Y-2c4)** 이후 `ConciseLogConsole`이 발행을 행 모델에 직접 적재하고, 실제 행 렌더는 `QListView` + `LogRowModel` + `RowDelegate`가 담당한다.
+- **모델/뷰**: `LogRowModel` → `RowDelegate`. **진실은 행 하나뿐이다(D-2, 2026-10-25)** — 엔트리는 발행 시점의 빌드 레시피로만 쓰이고 저장되지 않는다. 같은 엔트리의 행은 `Row.group`이 같고 연속이므로 컴포넌트 제자리 치환은 그룹 경계(`group_bounds`)에서 수행한다. 행 히스토리는 `log_history`(30일 파일)·F12·`task_log_store`(태스크별 메모리)가 보장한다.
 - **append-only + 제자리 갱신 (E-4/D-2)**: 전면 reflow·버퍼 재조판을 폐기했다. `reflow()`/`on_resize()`는 noop(계약 테스트가 모델-신선도 불변식으로 고정), 진행 틱은 `update_row` → `dataChanged` 1행. 20Hz(50ms) 페인팅 쓰로틀링으로 GUI 프레임 드랍 차단.
 - **발행점 캡 (E-1/E-3)**: 초과분은 발행점 cols 캡이 `…`로 자른다. 렌더 클램프(`_render_clamp`·`_truncate_tail`·`_fit_spans`)는 E-3에서 삭제 — 나머지는 위젯 끝에서 클립된다.
   - **카드 우측 고정**: 버튼열 75~100컬럼, L3행 폭 100 (800px 최소 예산). 존재 진실은 `_CardLedger` (E-4'').

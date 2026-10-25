@@ -31,10 +31,10 @@ def test_replace_component_refreshes_row_ids(qapp):
     # 주변 엔트리 보존 + 행 수 정합.
     assert c.rows()[0].text == "head"
     assert c.rows()[-1].text == "tail"
-    assert c.store.model.rowCount() == 4, "head + 표 2행 + tail"
+    assert c.model.rowCount() == 4, "head + 표 2행 + tail"
 
     # 모델 행에 새 매핑이 실렸는지 (구 3행 → 신 2행).
-    model = c.store.model
+    model = c.model
     ids = [model.data(model.index(i, 0), ROW_ROLE).row_id
            for i in range(model.rowCount())]
     assert "x" in ids and "y" in ids and "c" not in ids

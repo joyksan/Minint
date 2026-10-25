@@ -131,8 +131,8 @@ def test_log_console_updates_progress_line_by_component_id():
     console.append("node 30%", component_id="deps_node", is_progress=True)
     progress = [r for r in console.rows() if r.live]
     assert len(progress) == 2
-    assert console.store.model.row_index_of("deps_ffmpeg") is not None
-    assert console.store.model.row_index_of("deps_node") is not None
+    assert console.model.row_index_of("deps_ffmpeg") is not None
+    assert console.model.row_index_of("deps_node") is not None
 
 
 def test_log_console_finalizes_progress_line():

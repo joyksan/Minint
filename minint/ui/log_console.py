@@ -1,11 +1,12 @@
-### log_console.py - 간결 로그 콘솔 (Y-2c4: store 기반, 문서 경로 삭제)
-"""행 저장소(LogStore) 기반 콘솔 — QTextDocument 렌더 경로 제거.
+### log_console.py - 간결 로그 콘솔 (Y-2c4: 모델 기반, 문서 경로 삭제)
+"""행 모델 기반 콘솔 — QTextDocument 렌더 경로 제거.
 
-공개 API(append/separator/component 수술/scroll)는 유지 — feed 호출부
-무손상. 진실은 **행 하나뿐이다(D-2)**: 엔트리는 발행 시점의 빌드 레시피로만
-쓰이고 저장되지 않는다. 같은 엔트리에서 나온 행은 `Row.group`이 같고
-연속이므로, 엔트리 단위 수술은 그룹 경계(`group_bounds`)로 수행한다.
-`_buffer`·`_row_counts` 병렬 구조는 삭제됐다 — 두 진실이 어긋나던 자리.
+콘솔이 `LogRowModel`을 직접 소유한다. 공개 API(append/separator/component
+수술/scroll)는 유지 — feed 호출부 무손상. 진실은 **행 하나뿐이다(D-2)**:
+엔트리는 발행 시점의 빌드 레시피로만 쓰이고 저장되지 않는다. 같은 엔트리에서
+나온 행은 `Row.group`이 같고 연속이므로, 엔트리 단위 수술은 그룹
+경계(`group_bounds`)로 수행한다. `_buffer`·`_row_counts` 병렬 구조는
+삭제됐다 — 두 진실이 어긋나던 자리.
 """
 from dataclasses import replace
 from typing import TypedDict, Unpack
@@ -20,12 +21,19 @@ from minint.ui.log_render import (
     _role_color,  # noqa: F401 — 상동
     _spans_to_segments,  # noqa: F401 — 상동
 )
-from minint.ui.log_row_view import ROW_ROLE, LogListView, RowDelegate, StickyFollower
+from minint.ui.log_row_view import (
+    ROW_ROLE,
+    LogListView,
+    LogRowModel,
+    RowDelegate,
+    StickyFollower,
+)
 from minint.ui.log_rows import Row, entry_to_rows
-from minint.ui.log_store import RING_CAP, LogStore
 from minint.ui.row_interact import (
     pick_hover_pointer,  # noqa: F401 — 상동
 )
+
+RING_CAP = 4096  # 콘솔 행 링 상한 (초과분은 꼬리에서 버린다)
 
 
 class LogLine(TypedDict, total=False):
@@ -83,8 +91,10 @@ class ConciseLogConsole:
         # [Y-2c4] 구 하네스(QTextEdit 전달)는 뷰로 쓰지 않고 버린다 —
         # 모델 기반이라 문서 위젯이 필요 없다. prod는 view=None/QListView.
         self.view = view if isinstance(view, LogListView) else LogListView()
-        self.store = LogStore(cap=cap or RING_CAP)
-        self.view.setModel(self.store.model)
+        self.model = LogRowModel()
+        self._cap = max(1, int(cap or RING_CAP))
+        self._next_key = 0
+        self.view.setModel(self.model)
         self.view.setItemDelegate(RowDelegate(self.view))
         self._sticky = StickyFollower(self.view)
         self.last_status_block_count = 1
@@ -94,27 +104,27 @@ class ConciseLogConsole:
     # ── 조회 (테스트·진단) ────────────────────────────────
     def rows(self) -> list:
         """행 스냅샷 — 엔트리 뷰 대체 (읽기 전용)."""
-        return self.store.model.snapshot()
+        return self.model.snapshot()
 
     def entry_count(self) -> int:
         """링에 남은 엔트리 수 — 구 `len(_buffer)`."""
-        return self.store.model.group_count()
+        return self.model.group_count()
 
     def has_component(self, component_id: str) -> bool:
         """해당 component 그룹이 링에 있는가 — 수술 가능 여부 판정."""
-        return self.store.model.row_index_of(component_id) is not None
+        return self.model.row_index_of(component_id) is not None
 
     @property
     def cap(self) -> int:
         """행 링 상한 — 구 `_buffer.maxlen`."""
-        return self.store._cap
+        return self._cap
 
     # ── 내부: 행 그룹 수술 ────────────────────────────────
     def _replace_group(self, start: int, count: int, entry: dict) -> None:
         """행 그룹을 새 엔트리로 재빌드 — 같은 줄 수면 제자리 갱신."""
-        rows = entry_to_rows(entry, first_key=self.store._next_key)
-        self.store._next_key += len(rows)
-        model = self.store.model
+        rows = entry_to_rows(entry, first_key=self._next_key)
+        self._next_key += len(rows)
+        model = self.model
         if count == len(rows):
             for i, row in enumerate(rows):
                 model.update_row(start + i, row)
@@ -148,7 +158,7 @@ class ConciseLogConsole:
 
     def _set_group_live(self, start: int, count: int, live: bool) -> None:
         """그룹의 live 플래그만 바꾼다 — 줄 수 불변이라 update_row."""
-        model = self.store.model
+        model = self.model
         for i in range(start, start + count):
             row = model._rows[i]
             if row.live != live:
@@ -156,7 +166,7 @@ class ConciseLogConsole:
 
     def _drop_groups(self, n: int) -> None:
         """꼬리 n엔트리(행 그룹) 제거."""
-        model = self.store.model
+        model = self.model
         for _ in range(n):
             total = model.rowCount()
             if not total:
@@ -166,22 +176,22 @@ class ConciseLogConsole:
 
     def _record_entry(self, entry: dict) -> list:
         """엔트리 1건 기록 — 행 추가 + 링 상한 유지."""
-        rows = entry_to_rows(entry, first_key=self.store._next_key)
-        self.store._next_key += len(rows)
-        self.store.model.append_rows(rows)
-        over = self.store.model.rowCount() - self.store._cap
+        rows = entry_to_rows(entry, first_key=self._next_key)
+        self._next_key += len(rows)
+        self.model.append_rows(rows)
+        over = self.model.rowCount() - self._cap
         if over > 0:
-            self.store.model.remove_rows_at(0, over)
+            self.model.remove_rows_at(0, over)
         return rows
 
     def _live_row_index(self, component_id: str) -> int | None:
         """살아있는(`live`) 첫 행 — frozen(detach) 부활 금지."""
-        return self.store.model.live_row_index_of(component_id)
+        return self.model.live_row_index_of(component_id)
 
     @property
     def last_log_was_status(self) -> bool:
         """직전 로그가 덮어쓰기 대상 상태 줄인가 — **파생값**(BUG-23)."""
-        rows = self.store.model._rows
+        rows = self.model._rows
         return bool(rows and rows[-1].status)
 
     # ── append ────────────────────────────────────────────
@@ -194,7 +204,7 @@ class ConciseLogConsole:
         """
         entry = _entry(msg, is_status, is_error, fg_color, no_wrap, line)
         component_id = entry["component_id"]
-        model = self.store.model
+        model = self.model
 
         if component_id and entry["is_progress"]:
             idx = self._live_row_index(component_id)
@@ -245,14 +255,14 @@ class ConciseLogConsole:
         try:
             if not anchor_id:
                 return False
-            model = self.store.model
+            model = self.model
             ai = model.row_index_of(anchor_id)
             if ai is None:
                 return False
             entry = _entry(msg, is_status, is_error, fg_color, no_wrap, line)
             entry["zones"] = None
-            rows = entry_to_rows(entry, first_key=self.store._next_key)
-            self.store._next_key += len(rows)
+            rows = entry_to_rows(entry, first_key=self._next_key)
+            self._next_key += len(rows)
             if rows:
                 start, count = model.group_bounds(ai)
                 model.insert_rows(start + count, rows)
@@ -268,7 +278,7 @@ class ConciseLogConsole:
         갱신하는 이유: 표가 행 수 변동(미니 진행바)을 겪으면 구 행 매핑이
         stale해져 클릭이 엉뚱한 행을 가리킨다.
         """
-        model = self.store.model
+        model = self.model
         start = model.row_index_of(component_id)
         if start is None:
             return False
@@ -296,7 +306,7 @@ class ConciseLogConsole:
     # ── 스크롤 ────────────────────────────────────────────
     def _scroll_to_model_index(self, idx: int, top: bool = False) -> bool:
         try:
-            model = self.store.model
+            model = self.model
             if not (0 <= idx < model.rowCount()):
                 return False
             if top:
@@ -323,7 +333,7 @@ class ConciseLogConsole:
         if row_id is None:
             return False
         try:
-            model = self.store.model
+            model = self.model
             target = None
             for i in range(model.rowCount()):
                 r = model.data(model.index(i, 0), ROW_ROLE)
@@ -339,7 +349,7 @@ class ConciseLogConsole:
         if row_id is None:
             return False
         try:
-            model = self.store.model
+            model = self.model
             target = None
             for i in range(model.rowCount()):
                 r = model.data(model.index(i, 0), ROW_ROLE)
@@ -356,7 +366,7 @@ class ConciseLogConsole:
         if not component_id:
             return False
         try:
-            model = self.store.model
+            model = self.model
             target = None
             for i in range(model.rowCount()):
                 r = model.data(model.index(i, 0), ROW_ROLE)
@@ -371,7 +381,7 @@ class ConciseLogConsole:
     # ── separator · detach · 정리 ─────────────────────────
     def add_task_separator(self):
         """새 작업 큐 개행 1줄 — 멱등 (직전 구분자면 무시)."""
-        model = self.store.model
+        model = self.model
         if not model.rowCount() or model._rows[-1].sep:
             return
         entry = {
@@ -383,7 +393,7 @@ class ConciseLogConsole:
 
     def detach_batch_slots(self) -> list:
         """이전 배치 진행 슬롯 역사 동결 — `#` 파생 포함 전수."""
-        model = self.store.model
+        model = self.model
         detached = []
         for base in ("dl_progress", "batch-result"):
             hit = False
@@ -401,7 +411,7 @@ class ConciseLogConsole:
 
     def drop_trailing_failures(self) -> int:
         """새 분석 기동 시 직전 실패 블록 제거 — 구분자·일반줄에서 멈춤."""
-        model = self.store.model
+        model = self.model
         n = 0
         while model.rowCount():
             start, _count = model.group_bounds(model.rowCount() - 1)
@@ -425,7 +435,7 @@ class ConciseLogConsole:
         self.clear_status_line()
 
     def last_content_block_text(self):
-        model = self.store.model
+        model = self.model
         for i in range(model.rowCount() - 1, -1, -1):
             r = model.data(model.index(i, 0), ROW_ROLE)
             if isinstance(r, Row) and r.text:
@@ -434,7 +444,7 @@ class ConciseLogConsole:
 
     def text_lines(self) -> list[str]:
         """문서 toPlainText 대응 — 행 텍스트 목록 (테스트·진단용)."""
-        model = self.store.model
+        model = self.model
         out = []
         for i in range(model.rowCount()):
             r = model.data(model.index(i, 0), ROW_ROLE)
@@ -444,7 +454,7 @@ class ConciseLogConsole:
 
     def count_rows_back_to(self, target_text: str) -> int:
         """뒤에서 목표 텍스트까지 행 수 (큐 경계 검사용)."""
-        model = self.store.model
+        model = self.model
         n = 0
         for i in range(model.rowCount() - 1, -1, -1):
             r = model.data(model.index(i, 0), ROW_ROLE)
@@ -471,7 +481,7 @@ class ConciseLogConsole:
         """
         if count <= 0:
             return
-        model = self.store.model
+        model = self.model
         runs = model.group_runs()
         if not runs:
             return
@@ -487,7 +497,7 @@ class ConciseLogConsole:
     # ── finalize · 제거 (P-1 일괄) ────────────────────────
     def finalize_lines(self, items) -> int:
         """진행줄 일괄 마감 — 행 그룹 제자리 확정."""
-        model = self.store.model
+        model = self.model
         done = 0
         for cid, msg, spans, is_error in items:
             start = model.row_index_of(cid)
@@ -516,7 +526,7 @@ class ConciseLogConsole:
         want = set(ids or [])
         if not want:
             return 0
-        model = self.store.model
+        model = self.model
         cuts = [(start, k) for start, k in model.group_runs()
                 if model._rows[start].component_id in want]
         if not cuts:
@@ -530,7 +540,7 @@ class ConciseLogConsole:
         """component_id 엔트리 제거 — 다음 표시는 끝에서 새로 난다."""
         if not component_id:
             return False
-        model = self.store.model
+        model = self.model
         start = model.row_index_of(component_id)
         if start is None:
             return False

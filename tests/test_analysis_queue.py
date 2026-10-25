@@ -227,7 +227,7 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 assert [b.component_id for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
                 assert win._dl_epoch == 1, win._dl_epoch  # 2세대 = 구 세대 은퇴
-                rows_before = win.console.store.model.rowCount()
+                rows_before = win.console.model.rowCount()
 
                 # 은퇴 세대(구 `dl_progress`) 틱 — 화면에 닿지 않는다.
                 _tick(win, "dl_progress", "RETIRED-marker")
@@ -235,7 +235,7 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 QTest.qWait(200)
                 text = "\n".join(win.console.text_lines())
                 assert "RETIRED-marker" not in text, text
-                assert win.console.store.model.rowCount() == rows_before, text
+                assert win.console.model.rowCount() == rows_before, text
 
                 # 라이브 세대(`dl_progress#1`) 틱 — 정확히 1줄.
                 _tick(win, "dl_progress#1", "LIVE-marker")
