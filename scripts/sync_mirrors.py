@@ -73,7 +73,6 @@ MIRROR_MODULES = [
     "minint.foundation.config",
     "minint.core.content_type",
     "minint.core.event_bus",
-    "minint.core.media_library",
     "minint.foundation.diagnostics.log_emitter_service",
     "minint.foundation.diagnostics.error_log_handler",
     "minint.foundation.diagnostics.log_event",

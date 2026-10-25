@@ -70,7 +70,6 @@ class TestRealWorkerOverlap:
         with (
             patch.object(downloader._td, "expand_targets", lambda c: c.targets),
             patch.object(downloader._td, "download_target", fake_download_target),
-            patch.object(downloader, "_commit_to_media_library", Mock()),
             patch.object(downloader._fin, "finalize", Mock(return_value=True)),
             patch.object(downloader.raw_log, "raw", capture),
         ):
@@ -144,7 +143,6 @@ class TestRealWorkerOverlap:
         with (
             patch.object(downloader._td, "expand_targets", lambda c: c.targets),
             patch.object(downloader._td, "download_target", fake_download_target),
-            patch.object(downloader, "_commit_to_media_library", Mock()),
             patch.object(downloader._fin, "finalize", Mock(return_value=True)),
             patch.object(downloader.raw_log, "raw", capture),
         ):

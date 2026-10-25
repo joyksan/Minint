@@ -315,27 +315,3 @@ class TestLiveChatGate:
             embed_subtitles=True, subtitle_langs="en,live_chat")
         _boom(monkeypatch)
         assert yv._download_vod(ctx, URL) == "skip"
-
-
-class TestCommitTitle:
-    def test_member_info_title_preferred(
-            self, tmp_path, monkeypatch) -> None:
-        """기록 제목은 flat 실명 — untitled 방지 (탐색기 품질)."""
-        from types import SimpleNamespace
-
-        from minint.core import media_library
-        from minint.workers import downloader as dl_mod
-
-        lib = tmp_path / "library.json"
-        monkeypatch.setattr(
-            media_library, "get_default_library_path", lambda: str(lib))
-        path = _drop(tmp_path, "v.mkv")
-        ctx = SimpleNamespace(
-            cfg={"member_info": {URL: {"title": TITLE}}},
-            _pp_last_file=path, current_file=None)
-        item = SimpleNamespace(url=URL, title="untitled", duration=0,
-                               thumbnail="", uploader="", format="")
-        dl_mod._commit_to_media_library(ctx, item)
-        recs = [r for r in media_library.load_library() if r.url == URL]
-        assert len(recs) == 1
-        assert recs[0].title == TITLE

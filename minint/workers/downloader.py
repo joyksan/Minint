@@ -31,54 +31,6 @@ from minint.pipeline.target_downloader.error import _emit_error_log
 # 만들고, 실제 실행은 `sites.youtube_vod`가 한다. 이 모듈은
 # yt_dlp를 호출하지 않는다.
 
-def _commit_to_media_library(ctx, item) -> None:
-    """[v4.0.0 Phase 5] 다운로드 성공 미디어 레코드 라이브러리 원자적 커밋."""
-    import datetime
-    import os
-
-    from minint.core import media_library
-
-    url = getattr(item, "url", None) or (item.get("url") if isinstance(item, dict) else str(item))
-    # [제목 운반] flat 저장자산 제목이 있으면 그걸 쓴다 —
-    # 워커 분류 객체는 bare URL에서 "untitled"라 기록이 무제목이 됐다.
-    try:
-        _mi = (getattr(ctx, "cfg", None) or {}).get("member_info") or {}
-        _ct = (_mi.get(str(url) or "") or {}).get("title") or ""
-    except Exception:  # noqa: BLE001 — 조회 실패 시 항목 제목
-        _ct = ""
-    title = (_ct or getattr(item, "title", None)
-             or (item.get("title") if isinstance(item, dict) else "")
-             or "video")
-    item_id = getattr(item, "id", None) or (item.get("id") if isinstance(item, dict) else "") or url
-
-    # 최종 파일 경로 추적
-    file_path = (
-        getattr(ctx, "_pp_last_file", None)
-        or getattr(ctx, "current_file", None)
-        or (item.get("file_path") if isinstance(item, dict) else "")
-        or ""
-    )
-    if not file_path or not os.path.exists(file_path):
-        return
-
-    file_size = os.path.getsize(file_path) if os.path.exists(file_path) else 0
-
-    record = media_library.MediaRecord(
-        id=str(item_id),
-        title=str(title),
-        url=str(url),
-        file_path=str(file_path),
-        file_size=file_size,
-        duration=int(getattr(item, "duration", 0) or 0),
-        thumbnail_path=str(getattr(item, "thumbnail", "") or ""),
-        downloaded_at=datetime.datetime.now().astimezone().isoformat(),
-        uploader=str(getattr(item, "uploader", "") or ""),
-        format=str(getattr(item, "format", "") or ""),
-        platform=str(_dl_platform(url)),
-    )
-    media_library.add_record(record)
-
-
 def _report_batch_result(ctx, done, total, success, fail) -> None:
     """[P6] 배치 결과 1줄 갱신 — 복수 타겟일 때만. 단일이면 결론줄이 맡는다.
 
@@ -415,10 +367,6 @@ class DownloadWorker(QThread):
                 result = _td.download_target(ctx, item, failed_targets, skip_targets)
                 if result is True:
                     success_count += 1
-                    try:
-                        _commit_to_media_library(ctx, item)
-                    except Exception:  # noqa: BLE001, S110
-                        pass
                     # [멤버 생방송] 항목 성공 즉시 DONE — 카드 [n/N] 전진.
                     # 없으면 전량 종료까지 [1/N] 고착 (실측).
                     try:
