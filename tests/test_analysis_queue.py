@@ -37,11 +37,11 @@ def test_separator_keeps_running_slot(qapp):
     console.add_task_separator()
     console.append("bar 16%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    bars = [e for e in console._buffer
-            if e.get("component_id") == "dl_progress"]
+    bars = [r for r in console.rows()
+            if r.component_id == "dl_progress"]
     assert len(bars) == 1, bars
-    assert bars[0]["msg"] == "bar 16%"
-    assert bars[0]["is_progress"] is True
+    assert bars[0].text == "bar 16%"
+    assert bars[0].live is True
 
 
 def test_detach_freezes_old_and_opens_new(qapp):
@@ -54,13 +54,13 @@ def test_detach_freezes_old_and_opens_new(qapp):
     console.detach_batch_slots()
     console.append("bar 0%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    bars = [e for e in console._buffer
-            if e.get("component_id") == "dl_progress"]
+    bars = [r for r in console.rows()
+            if r.component_id == "dl_progress"]
     assert len(bars) == 2, bars
-    assert bars[0]["msg"] == "bar 15%"
-    assert bars[0]["is_progress"] is False, "옛 바 미동결"
-    assert bars[1]["msg"] == "bar 0%"
-    assert bars[1]["is_progress"] is True
+    assert bars[0].text == "bar 15%"
+    assert bars[0].live is False, "옛 바 미동결"
+    assert bars[1].text == "bar 0%"
+    assert bars[1].live is True
 
 
 def test_detach_freezes_stray_duplicates(qapp):
@@ -74,17 +74,17 @@ def test_detach_freezes_stray_duplicates(qapp):
                    component_id="dl_progress", is_progress=True)
     # [Y-2c4] 인덱스 Karteileiche 삭제 — 동결은 스캔이라 어긋날 인덱스가 없다.
     console.detach_batch_slots()
-    hots = [e for e in console._buffer
-            if e.get("component_id") == "dl_progress"
-            and e.get("is_progress")]
+    hots = [r for r in console.rows()
+            if r.component_id == "dl_progress"
+            and r.live]
     assert hots == [], hots
     console.append("bar new", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    bars = [e for e in console._buffer
-            if e.get("component_id") == "dl_progress"]
+    bars = [r for r in console.rows()
+            if r.component_id == "dl_progress"]
     assert len(bars) == 2, bars
-    assert bars[0]["msg"] == "bar old"
-    assert bars[1]["msg"] == "bar new"
+    assert bars[0].text == "bar old"
+    assert bars[1].text == "bar new"
 
 
 def test_same_batch_restart_reuses_slot(qapp):
@@ -94,10 +94,10 @@ def test_same_batch_restart_reuses_slot(qapp):
                    component_id="dl_progress", is_progress=True)
     console.append("bar 0%", False, False, None, True,
                    component_id="dl_progress", is_progress=True)
-    bars = [e for e in console._buffer
-            if e.get("component_id") == "dl_progress"]
+    bars = [r for r in console.rows()
+            if r.component_id == "dl_progress"]
     assert len(bars) == 1, bars
-    assert bars[0]["msg"] == "bar 0%"
+    assert bars[0].text == "bar 0%"
 
 
 def test_new_analysis_cuts_running_batch(qapp):
@@ -132,8 +132,8 @@ def test_new_analysis_cuts_running_batch(qapp):
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(300)
             assert win.ctrl.state.canceled is True, "도는 배치 미절단"
-            seps = [e for e in win.console._buffer
-                    if e.get("is_separator")]
+            seps = [r for r in win.console.rows()
+                    if r.sep]
             assert seps, "새 큐 구분자 없음"
         finally:
             win.hide()
@@ -154,8 +154,8 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
     def _bars(win):
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        return [e for e in win.console._buffer
-                if (e.get("component_id") or "").startswith("dl_progress")]
+        return [r for r in win.console.rows()
+                if (r.component_id or "").startswith("dl_progress")]
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -170,16 +170,16 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
                 bars = _bars(win)
                 # 동일 URL이라도 재분석되면 새 세대 ID를 생성한다.
                 assert len(bars) == 2, bars
-                assert bars[0].get("component_id") == "dl_progress", bars
-                assert bars[1].get("component_id") == "dl_progress#1", bars
-                assert bars[0]["is_progress"] is False, "옛 바 미동결"
-                assert bars[1]["is_progress"] is True
+                assert bars[0].component_id == "dl_progress", bars
+                assert bars[1].component_id == "dl_progress#1", bars
+                assert bars[0].live is False, "옛 바 미동결"
+                assert bars[1].live is True
 
                 win._analysis_seq = 3
                 win._start_download(["https://youtu.be/bbb"], "auto", "auto")
                 bars = _bars(win)
                 assert len(bars) == 3, bars
-                assert bars[2].get("component_id") == "dl_progress#2", bars
+                assert bars[2].component_id == "dl_progress#2", bars
         finally:
             win.hide()
             win.deleteLater()
@@ -207,8 +207,8 @@ def test_batch_bars_render_once_each_in_document(qapp):
     def _bars(win):
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        return [e for e in win.console._buffer
-                if (e.get("component_id") or "").startswith("dl_progress")]
+        return [r for r in win.console.rows()
+                if (r.component_id or "").startswith("dl_progress")]
 
     def _tick(win, cid, msg):
         win._render_concise(
@@ -224,7 +224,7 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 _bars(win)
                 win._start_download(["https://youtu.be/bbb"], "auto", "auto")
                 bars = _bars(win)
-                assert [b.get("component_id") for b in bars] == [
+                assert [b.component_id for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
                 assert win._dl_epoch == 1, win._dl_epoch  # 2세대 = 구 세대 은퇴
                 rows_before = win.console.store.model.rowCount()
@@ -269,8 +269,8 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
     def _bars(win):
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        return [e for e in win.console._buffer
-                if (e.get("component_id") or "").startswith("dl_progress")]
+        return [r for r in win.console.rows()
+                if (r.component_id or "").startswith("dl_progress")]
 
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
@@ -281,7 +281,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
                 win._start_download(["https://youtu.be/aaa"], "auto", "auto")
                 bars = _bars(win)
                 assert len(bars) == 1
-                assert bars[0].get("component_id") == "dl_progress"
+                assert bars[0].component_id == "dl_progress"
 
                 # 다운로드 중단 (ESC / abort)
                 win.abort_download()
@@ -292,7 +292,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
                 bars = _bars(win)
                 # 동일 배치의 재개이므로 슬롯 재활용
                 assert len(bars) == 1, bars
-                assert bars[0].get("component_id") == "dl_progress", bars
+                assert bars[0].component_id == "dl_progress", bars
         finally:
             win.hide()
             win.deleteLater()
@@ -314,8 +314,8 @@ def test_four_batches_keep_own_bars(qapp):
     def _bars(win):
         raw_mod.flush(timeout=2.0)
         QTest.qWait(200)
-        return [e for e in win.console._buffer
-                if (e.get("component_id") or "").startswith("dl_progress")]
+        return [r for r in win.console.rows()
+                if (r.component_id or "").startswith("dl_progress")]
 
     def _tick(win, cid, msg):
         from minint.foundation.diagnostics.log_event import LogEvent
@@ -340,17 +340,17 @@ def test_four_batches_keep_own_bars(qapp):
                 bars = _bars(win)
                 assert len(bars) == 4, bars
                 # 배치마다 고유 세대 ID — 고정 ID 재사용 금지.
-                cids = [b.get("component_id") for b in bars]
+                cids = [b.component_id for b in bars]
                 assert cids == ["dl_progress", "dl_progress#1",
                                 "dl_progress#2", "dl_progress#3"], cids
-                assert all(b["is_progress"] is False for b in bars[:3]), bars
-                assert bars[3]["is_progress"] is True
+                assert all(b.live is False for b in bars[:3]), bars
+                assert bars[3].live is True
                 # 4번째 배치 틱 — 앞선 바 불변.
-                before = [b["msg"] for b in _bars(win)[:3]]
+                before = [b.text for b in _bars(win)[:3]]
                 _tick(win, cids[3], "fourth 50%")
-                after = [b["msg"] for b in _bars(win)[:3]]
+                after = [b.text for b in _bars(win)[:3]]
                 assert before == after, (before, after)
-                assert "fourth 50%" in _bars(win)[3]["msg"]
+                assert "fourth 50%" in _bars(win)[3].text
         finally:
             win.hide()
             win.deleteLater()
@@ -396,9 +396,9 @@ def test_close_then_new_batch_bar_does_not_stick(qapp):
                 win._close_dl_batch()
                 win._start_download(["https://youtu.be/bbb"], "auto", "auto")
                 _text(win)  # 시드 정착.
-                bars = [e for e in win.console._buffer
-                        if (e.get("component_id") or "").startswith("dl_progress")]
-                assert [b.get("component_id") for b in bars] == [
+                bars = [r for r in win.console.rows()
+                        if (r.component_id or "").startswith("dl_progress")]
+                assert [b.component_id for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
                 _tick(win, "dl_progress#1", "BBB-marker-2")
                 text = _text(win)
@@ -487,10 +487,10 @@ def test_backstop_repairs_killed_flag(qapp):
                           msg="analyzing...", is_status=True)
             ev.new_queue = True
             lm.render_concise(fake, ev, True)
-            buf = win.console._buffer
+            buf = win.console.rows()
             assert len(buf) >= 2, buf
-            assert buf[-2].get("is_separator"), buf
-            assert "analyzing..." in buf[-1].get("msg", ""), buf
+            assert buf[-2].sep, buf
+            assert "analyzing..." in buf[-1].text, buf
         finally:
             win.hide()
             win.deleteLater()

@@ -168,12 +168,12 @@ def test_closed_slot_does_not_capture_next_seed(qapp):
         lm.render_concise(fake, closer, False)
 
     _tick("50%")
-    assert len(console._buffer) == 1
+    assert console.entry_count() == 1
     _close()
-    assert len(console._buffer) == 0
+    assert console.entry_count() == 0
     _tick("0%")
-    assert len(console._buffer) == 1
-    assert "0%" in console._buffer[0]["msg"], console._buffer[0]["msg"]
+    assert console.entry_count() == 1
+    assert "0%" in console.rows()[0].text, console.rows()[0].text
 
 
 def test_finalize_closes_bar_on_failure_and_live():
@@ -365,9 +365,9 @@ def test_slot_update_stores_media_ref(qapp):
     console.append("slot2", False, False, None, True,
                    component_id="batch-result", is_progress=True,
                    media_ref="/tmp/latest.mp4")
-    hits = [e for e in console._buffer if e.get("component_id") == "batch-result"]
+    hits = [r for r in console.rows() if r.component_id == "batch-result"]
     assert len(hits) == 1
-    assert hits[0].get("media_ref") == "/tmp/latest.mp4"
+    assert hits[0].media_ref == "/tmp/latest.mp4"
 
 
 def test_tick_interval_agile():

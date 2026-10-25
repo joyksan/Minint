@@ -195,7 +195,7 @@ class TestProgressTickUpdatesInPlace:
                 component_id="dl_progress",
                 is_progress=True,
             )
-        progress_entries = [e for e in console._buffer if e["is_progress"]]
+        progress_entries = [r for r in console.rows() if r.live]
         assert len(progress_entries) == 1, (
             f"진행 틱 4개가 {len(progress_entries)}줄로 남았다 — 제자리 갱신이 안 된다"
         )
@@ -576,10 +576,9 @@ def test_newline_msg_falls_back_to_reflow(monkeypatch):
 
 def test_eviction_repairs_progress_index():
     """S1 — maxlen 추방 때 인덱스 동반 이동 (장시간 세션 덮쓰기 방지)."""
-    from collections import deque
+    from minint.ui.log_console import ConciseLogConsole
 
-    con = _s_console(0)
-    con._buffer = deque(maxlen=8)
+    con = ConciseLogConsole(cap=8)
     for i in range(8):
         con.append(f"line {i}", False, False, None, True)
     _s_tick(con, "bar", "DL bar v1")

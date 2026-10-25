@@ -129,7 +129,7 @@ def test_log_console_updates_progress_line_by_component_id():
     console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
     console.append("ffmpeg 50%", component_id="deps_ffmpeg", is_progress=True)
     console.append("node 30%", component_id="deps_node", is_progress=True)
-    progress = [e for e in console._buffer if e["is_progress"]]
+    progress = [r for r in console.rows() if r.live]
     assert len(progress) == 2
     assert console.store.model.row_index_of("deps_ffmpeg") is not None
     assert console.store.model.row_index_of("deps_node") is not None
@@ -142,16 +142,16 @@ def test_log_console_finalizes_progress_line():
     console.append("ffmpeg 10%", component_id="deps_ffmpeg", is_progress=True)
     console.append("ffmpeg 50%", component_id="deps_ffmpeg", is_progress=True)
     # 진행 라인이 갱신형으로 1개 블록만 유지
-    assert len([e for e in console._buffer if e["is_progress"] and e["component_id"] == "deps_ffmpeg"]) == 1
+    assert len([r for r in console.rows() if r.live and r.component_id == "deps_ffmpeg"]) == 1
     console.append("ffmpeg completed -> 9.0.2", component_id="deps_ffmpeg", is_progress=False)
     assert console._live_row_index("deps_ffmpeg") is None
     # 히스토리: 완료 메시지가 남아있고 is_progress=False로 잠겨있다.
-    completed = [e for e in console._buffer
-                 if e["component_id"] == "deps_ffmpeg" and "completed" in e["msg"]]
+    completed = [r for r in console.rows()
+                 if r.component_id == "deps_ffmpeg" and "completed" in r.text]
     assert len(completed) == 1
-    assert completed[0]["is_progress"] is False
+    assert completed[0].live is False
     # 펜싱: 아직 is_progress=True 라인은 남아 있으면 안 된다.
-    assert [e for e in console._buffer if e["is_progress"] and e["component_id"] == "deps_ffmpeg"] == []
+    assert [r for r in console.rows() if r.live and r.component_id == "deps_ffmpeg"] == []
 def test_verbose_log_window_f12_updates_by_component_id():
     """F12 append-only — component_id가 있어도 제자리 교체하지 않는다."""
     from minint.ui.dialogs import VerboseLogWindow
@@ -225,8 +225,8 @@ def test_main_window_render_concise_finalizes_progress_line():
     svc.render_concise(final, is_status=True, is_error=False)
     # OK 마감은 슬롯 제거 (성공 줄을 남기지 않는다 — 카드가 말한다).
     assert console._live_row_index("deps_ffmpeg") is None
-    assert [e for e in console._buffer
-            if e.get("component_id") == "deps_ffmpeg"] == []
+    assert [r for r in console.rows()
+            if r.component_id == "deps_ffmpeg"] == []
 
 
 def test_console_clear_component_removes_tracked_slot():
@@ -237,7 +237,7 @@ def test_console_clear_component_removes_tracked_slot():
     assert console._live_row_index("deps_ffmpeg") is not None
     assert console.clear_component("deps_ffmpeg") is True
     assert console._live_row_index("deps_ffmpeg") is None
-    assert [e for e in console._buffer if e.get("component_id") == "deps_ffmpeg"] == []
+    assert [r for r in console.rows() if r.component_id == "deps_ffmpeg"] == []
     assert console.clear_component("deps_ffmpeg") is False
     assert console.clear_component("never-tracked") is False
 
@@ -257,17 +257,17 @@ def test_render_concise_clears_ok_close_but_finalizes_fail():
                      msg="ffmpeg installed", is_status=True, is_progress=False,
                      component_id="deps_ffmpeg")
     log_mirror.render_concise(view, ok_ev, is_status=True, is_error=False)
-    assert [e for e in view.console._buffer
-            if e.get("component_id") == "deps_ffmpeg"] == [], "성공 슬롯 잔류"
+    assert [r for r in view.console.rows()
+            if r.component_id == "deps_ffmpeg"] == [], "성공 슬롯 잔류"
 
     view.console.append("node 10%", component_id="deps_node", is_progress=True)
     fail_ev = LogEvent(stage="DEPS", status="FAIL", scope="node",
                        msg="download failed", is_status=False, is_error=True,
                        component_id="deps_node")
     log_mirror.render_concise(view, fail_ev, is_status=False, is_error=True)
-    kept = [e for e in view.console._buffer
-            if e.get("component_id") == "deps_node"]
-    assert len(kept) == 1 and kept[0]["is_error"] is True, "실패 줄이 사라졌다"
+    kept = [r for r in view.console.rows()
+            if r.component_id == "deps_node"]
+    assert len(kept) == 1 and kept[0].error is True, "실패 줄이 사라졌다"
 
 
 def test_no_progress_lines_in_f12_at_all():

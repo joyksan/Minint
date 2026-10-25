@@ -259,8 +259,8 @@ def test_invalid_url_spam_collapses_to_one_slot_line(qapp):
             ev.component_id = "analysis-error"
             win._render_concise(ev, False, True)
         qapp.processEvents()
-        n = sum(1 for e in win.console._buffer
-                if e.get("component_id") == "analysis-error")
+        n = sum(1 for r in win.console.rows()
+                if r.component_id == "analysis-error")
         assert n == 1
     finally:
         _close_win(qapp, win)

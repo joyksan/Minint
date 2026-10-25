@@ -146,6 +146,6 @@ def test_heal_success_consumes_restoring_keeps_fail(qapp):
     coord.on_upgrade_done(win, True, "1 components provisioned",
                           changed=1, failed=0)
     qapp.processEvents()
-    msgs = [e.get("msg") for e in console._buffer]
+    msgs = [r.text for r in console.rows()]
     assert not any("restoring components" in (m or "") for m in msgs)
     assert any("update failed" in (m or "") for m in msgs)

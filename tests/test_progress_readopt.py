@@ -11,7 +11,7 @@ def _console(qapp):
 
 
 def _cid_count(con, cid):
-    return sum(1 for e in con._buffer if e.get("component_id") == cid)
+    return sum(1 for r in con.rows() if r.component_id == cid)
 
 
 def test_locked_entry_is_readopted_not_duplicated(qapp):
@@ -52,10 +52,10 @@ def test_fresh_component_still_appends(qapp):
     """미등록 component 첫 append는 그대로 추가 (정상 경로 보존)."""
     te, con = _console(qapp)
     try:
-        before = len(con._buffer)
+        before = con.entry_count()
         con.append("hello", component_id="new-comp", is_progress=True, no_wrap=True)
         qapp.processEvents()
-        assert len(con._buffer) == before + 1
+        assert con.entry_count() == before + 1
         assert _cid_count(con, "new-comp") == 1
     finally:
         te.hide()

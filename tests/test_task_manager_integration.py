@@ -140,9 +140,9 @@ class TestActionBarToTaskManagerWiring:
         # [X-1] 시드가 버스로 와서 비동기 — 한 번 더 펌프한다.
         qapp.processEvents()
         card_ids = {
-            e.get("component_id")
-            for e in win.console._buffer
-            if (e.get("component_id") or "").startswith("card_")
+            r.component_id
+            for r in win.console.rows()
+            if (r.component_id or "").startswith("card_")
         }
         assert card_ids >= {
             f"card_{task.task_id}#l1",
@@ -176,11 +176,11 @@ class TestActionBarToTaskManagerWiring:
 
         # 4b) 카드 3행도 같은 틱으로 제자리 갱신 (시드는 기동 시점에 완료)
         l3 = next(
-            e
-            for e in win.console._buffer
-            if e.get("component_id") == f"card_{task.task_id}#l3"
+            r
+            for r in win.console.rows()
+            if r.component_id == f"card_{task.task_id}#l3"
         )
-        assert "55%" in l3["msg"]
+        assert "55%" in l3.text
 
         # 5) 완료 시 FINISHED 전환
         win.download_coord.on_download_finished(1, 0)
@@ -363,7 +363,7 @@ class TestCardActionDispatch:
         assert ret is None
         assert task.live_step == 1
         assert not [
-            e for e in win.console._buffer if (e.get("component_id") or "") == cid
+            r for r in win.console.rows() if (r.component_id or "") == cid
         ]
 
 
@@ -398,7 +398,7 @@ class TestConclusionIntake:
         assert task.file_path == str(target)
         assert task.file_size == 1500
         assert not [
-            e for e in win.console._buffer if e.get("component_id") == cid
+            r for r in win.console.rows() if r.component_id == cid
         ]
 
     def test_error_conclusion_sets_error_msg(self, win, qapp) -> None:
@@ -419,7 +419,7 @@ class TestConclusionIntake:
         assert ret is None
         assert task.error_msg == "download failed (Error 403 · check F12)"
         assert not [
-            e for e in win.console._buffer if e.get("component_id") == cid
+            r for r in win.console.rows() if r.component_id == cid
         ]
 
 
@@ -475,16 +475,16 @@ class TestBatchStartAndFinish:
             t.task_id for t in tasks
         ]
         cids = {
-            e.get("component_id") or ""
-            for e in win.console._buffer
-            if (e.get("component_id") or "").startswith("card_batch_")
+            r.component_id or ""
+            for r in win.console.rows()
+            if (r.component_id or "").startswith("card_batch_")
         }
         assert len(cids) == 4  # L4: 4줄 카드
         # 단일 카드는 첫 태스크에도 안 생긴다 (부모 카드만)
         assert not [
-            e
-            for e in win.console._buffer
-            if (e.get("component_id") or "").startswith(f"card_{tasks[0].task_id}")
+            r
+            for r in win.console.rows()
+            if (r.component_id or "").startswith(f"card_{tasks[0].task_id}")
         ]
         assert all(t.state == TaskState.DOWNLOADING for t in tasks)
 
@@ -512,10 +512,10 @@ class TestBatchStartAndFinish:
         assert by_url[tasks[0].url].state == TaskState.FAILED
         assert by_url[tasks[1].url].state == TaskState.FINISHED
         assert not [
-            e
-            for e in win.console._buffer
-            if e.get("is_progress")
-            and (e.get("component_id") or "").startswith("card_batch_")
+            r
+            for r in win.console.rows()
+            if r.live
+            and (r.component_id or "").startswith("card_batch_")
         ]
 
     def test_member_tick_promotes_and_refreshes_batch(self, win, qapp) -> None:
@@ -822,9 +822,9 @@ class TestAnalyzeErrorCard:
         assert ghost.state == TaskState.QUEUED
         assert ghost.error_msg == ""
         assert not [
-            e
-            for e in win.console._buffer
-            if (e.get("component_id") or "").startswith("card_ghost")
+            r
+            for r in win.console.rows()
+            if (r.component_id or "").startswith("card_ghost")
         ]
 
     def test_botcheck_retry_note_is_f12_only(self, win, qapp, monkeypatch) -> None:
@@ -896,8 +896,8 @@ class TestAnalyzeErrorCard:
 
         task = [t for t in win.task_manager.list_tasks() if t.url == target_url]
         assert not task  # (a) 처분 — 반복 실패도 회수, FAILED 잔류 없음
-        assert not [e for e in win.console._buffer
-                    if str(e.get("component_id") or "").startswith("analfail_")]
+        assert not [r for r in win.console.rows()
+                    if str(r.component_id or "").startswith("analfail_")]
         text = "\n".join(win.console.text_lines())
         assert "unavailable (check logs (F12))" in text
         assert text.count("unavailable (check logs (F12))") == 1
@@ -925,5 +925,5 @@ class TestAnalyzeErrorCard:
         assert t.state == TaskState.READY
         assert t.title == "부활"
         assert not [
-            e for e in win.console._buffer if e.get("component_id") == "analfail_t_rev"
+            r for r in win.console.rows() if r.component_id == "analfail_t_rev"
         ]

@@ -39,6 +39,7 @@ class Row:
     fg_color: str | None = None
     no_wrap: bool = False
     group: int = -1
+    roles: tuple[tuple[str, str], ...] = ()
 
 
 def card_id_of(component_id: str | None) -> str | None:
@@ -92,6 +93,12 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
             seg = spans_ls[li] if li < len(spans_ls) else None
             # row_ids 길이 어긋나면 무시 (_insert_lines 동일 규칙).
             rid = ids[li] if ids and len(ids) == total and li < len(ids) else None
+            if seg is not None:
+                roles = tuple((t, c) for t, c in seg)
+            elif entry.get("spans") is not None and not entry.get("verbatim"):
+                roles = tuple((t, c) for t, c in entry["spans"])
+            else:
+                roles = ()
             rows.append(Row(
                 text=line,
                 spans=_row_segments(line, entry, seg),
@@ -108,6 +115,7 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
                 fg_color=entry.get("fg_color"),
                 no_wrap=no_wrap,
                 group=first_key,
+                roles=roles,
             ))
             li += 1
     return rows

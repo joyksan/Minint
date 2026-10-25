@@ -58,7 +58,7 @@ def _task(**kwargs) -> DownloadTask:
 
 
 def _progress_entries(console: ConciseLogConsole) -> list:
-    return [e for e in console._buffer if e.get("is_progress")]
+    return [r for r in console.rows() if r.live]
 
 
 class TestSlotParsing:
@@ -133,11 +133,11 @@ class TestBarUpdate:
         update_task_bar(console, task)
         assert len(_progress_entries(console)) == 4
         l3 = next(
-            e
-            for e in console._buffer
-            if e.get("component_id") == card_line_id(task.task_id, 3)
+            r
+            for r in console.rows()
+            if r.component_id == card_line_id(task.task_id, 3)
         )
-        assert "55%" in l3["msg"]
+        assert "55%" in l3.text
 
 
 class TestBatchLifecycle:
@@ -168,30 +168,30 @@ class TestBatchLifecycle:
         tm = TaskManager(max_concurrent=1)
         batch, members = self._batch(tm)
         seed_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
+        assert len([r for r in console.rows() if r.live]) == 4
         members[0].state = TaskState.DOWNLOADING
         members[0].update_progress(32.0)
         refresh_batch_card(console, batch, members)
-        assert len([e for e in console._buffer if e.get("is_progress")]) == 4
+        assert len([r for r in console.rows() if r.live]) == 4
         # [배치 L3] 바 · pct · 상태어 — 틱으로 문자열이 바뀐다.
         l3_before = next(
-            e
-            for e in console._buffer
-            if e.get("component_id") == batch_line_id(batch.batch_id, 3)
-        )["msg"]
+            r
+            for r in console.rows()
+            if r.component_id == batch_line_id(batch.batch_id, 3)
+        ).text
         members[0].update_progress(90.0)
         refresh_batch_card(console, batch, members)
         l3_after = next(
-            e
-            for e in console._buffer
-            if e.get("component_id") == batch_line_id(batch.batch_id, 3)
-        )["msg"]
+            r
+            for r in console.rows()
+            if r.component_id == batch_line_id(batch.batch_id, 3)
+        ).text
         assert l3_before != l3_after
         assert " 11%" not in l3_after and "downloading..." in l3_after
         for t in members:
             t.state = TaskState.FINISHED
         finalize_batch_card(console, batch, members)
-        assert [e for e in console._buffer if e.get("is_progress")] == []
+        assert [r for r in console.rows() if r.live] == []
         # [U-4c3] 완료는 full 바로 — "done" 텍스트 없음.
         assert "━━━━━━━━━━━━━━━━━━━━━━" in "\n".join(console.text_lines())
 
@@ -206,9 +206,9 @@ class TestUnseededGuards:
         finalize_task_card(console, task)
         update_task_bar(console, task)
         assert not [
-            e
-            for e in console._buffer
-            if (e.get("component_id") or "").startswith("card_")
+            r
+            for r in console.rows()
+            if (r.component_id or "").startswith("card_")
         ]
 
 
@@ -225,10 +225,10 @@ class TestCardLedger:
         finalize_task_card(console, task)
         assert _card_root(task.task_id) not in _ledger(console)
         # 마감 후 갱신·재마감은 무반응 (히스토리 되살리기 금지).
-        n = len(console._buffer)
+        n = console.entry_count()
         refresh_task_card(console, task)
         finalize_task_card(console, task)
-        assert len(console._buffer) == n
+        assert console.entry_count() == n
 
     def test_remove_drops(self, qapp) -> None:
         from minint.ui.task_card_console import (

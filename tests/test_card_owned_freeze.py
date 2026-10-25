@@ -52,8 +52,8 @@ def _epoch_freeze_entries(win) -> list:
     """epoch 진행 슬롯(`dl_progress[#N]`) 버퍼 엔트리 — 고아 바 후보."""
     prefix = str(dl_slot_for_epoch(0))
     return [
-        e for e in win.console._buffer
-        if str(e.get("component_id") or "").startswith(prefix)
+        r for r in win.console.rows()
+        if str(r.component_id or "").startswith(prefix)
     ]
 
 
@@ -288,8 +288,8 @@ class TestTimeoutSeedsNoCard:
         text = "\n".join(win.console.text_lines())
         assert text.count("analysis timeout (retry)") == 1
         assert not [
-            e for e in win.console._buffer
-            if str(e.get("component_id") or "").startswith(f"card_{task.task_id}")
+            r for r in win.console.rows()
+            if str(r.component_id or "").startswith(f"card_{task.task_id}")
         ]
 
     def test_timeout_with_title_still_seeds_no_card(self, win, qapp) -> None:
@@ -309,8 +309,8 @@ class TestTimeoutSeedsNoCard:
         text = "\n".join(win.console.text_lines())
         assert text.count("analysis timeout (retry)") == 1
         assert not [
-            e for e in win.console._buffer
-            if str(e.get("component_id") or "").startswith(f"card_{task.task_id}")
+            r for r in win.console.rows()
+            if str(r.component_id or "").startswith(f"card_{task.task_id}")
         ]
 
 

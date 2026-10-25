@@ -351,10 +351,10 @@ class TestHoverChain:
             _off = next(s for a, s, _e in _zones if a == "options")
             _hover_at(view, _pos_in_zone(view, row, _off, _off + 1))
             l4 = next(
-                e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l4"
+                r for r in console.rows()
+                if r.component_id == f"card_{task.task_id}#l4"
             )
-            assert ("O", "pick_sel") in l4["spans"]
+            assert ("O", "pick_sel") in l4.roles
         finally:
             _close_view(view)
 
@@ -374,11 +374,11 @@ class TestHoverChain:
             _hover_at(view, _pos_in_zone(view, row, _past, _past + 1))
             assert fake._hover_key is None
             l4 = next(
-                e for e in console._buffer
-                if e.get("component_id") == f"card_{task.task_id}#l4"
+                r for r in console.rows()
+                if r.component_id == f"card_{task.task_id}#l4"
             )
-            assert ("O", "info") in l4["spans"]
-            assert all(role != "pick_sel" for _, role in l4["spans"])
+            assert ("O", "info") in l4.roles
+            assert all(role != "pick_sel" for _, role in l4.roles)
         finally:
             _close_view(view)
 

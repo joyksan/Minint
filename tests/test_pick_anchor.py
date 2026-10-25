@@ -1436,8 +1436,7 @@ class TestPickerRevealFromTop:
             QTest.qWait(80)
             qapp.processEvents()
             # 표는 카드 바로 아래에 끼운다 (끝 append 금지).
-            buf = list(win.console._buffer)
-            ids = [e.get("component_id") for e in buf]
+            ids = [r.component_id for r in win.console.rows()]
             assert ids.index("entry-picker-table") == ids.index(
                 batch_line_id(bid, 4)) + 1
             # 카드 L1이 뷰포트 맨 위, #1 행은 그 아래 화면 안에.

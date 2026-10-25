@@ -207,10 +207,10 @@ def test_drop_trailing_failures_removes_fail_block(qapp):
     console = _fail_console(qapp)
     n = console.drop_trailing_failures()
     assert n == 3, f"FAIL 2 + 고아 RUN 1 제거되어야: {n}"
-    msgs = [e.get("msg", "") for e in console._buffer]
+    msgs = [r.text for r in console.rows()]
     assert not any("bad url" in m or "no handler" in m for m in msgs)
     assert not any("analyzing" in m for m in msgs)
-    assert console._buffer[-1].get("is_separator"), "큐 경계 개행 유지"
+    assert console.rows()[-1].sep, "큐 경계 개행 유지"
     assert any("ok line" in m for m in msgs), "이전 성공줄 보존"
 
 
@@ -227,7 +227,7 @@ def test_drop_trailing_failures_noop_on_success_tail(qapp):
     console.append("ok one", False, False, None, True)
     console.append("ok two", False, False, None, True)
     assert console.drop_trailing_failures() == 0
-    assert len(console._buffer) == 2
+    assert console.entry_count() == 2
 
 
 def test_drop_then_separator_stays_single(qapp):
@@ -236,10 +236,10 @@ def test_drop_then_separator_stays_single(qapp):
     console.drop_trailing_failures()
     console.add_task_separator()
     console.add_task_separator()
-    seps = [e for e in console._buffer if e.get("is_separator")]
+    seps = [r for r in console.rows() if r.sep]
     assert len(seps) == 1, "기존 구분자가 경계 — 새로 넣으면 중복"
     console.append("analyzing...", True, False, None, True)
-    msgs = [e.get("msg", "") for e in console._buffer]
+    msgs = [r.text for r in console.rows()]
     assert msgs.index("analyzing...") > msgs.index("ok line")
 
 
@@ -353,11 +353,12 @@ class TestProgressLineSpansPreservation:
             spans=spans,
             verdict=verdict,
         )
-        assert len(console._buffer) == 1
-        entry = console._buffer[0]
-        assert entry.get("spans") == spans
-        assert entry.get("verdict") == verdict
-        assert entry.get("is_progress") is True
+        rows = console.rows()
+        assert len(rows) == 1
+        row = rows[0]
+        assert row.text == "YOUTUBE ━━━━╸━━━━━━━━━━━ ·  28% ·   3.2M/s · title.mp4"
+        assert [t for t, _c in row.spans] == [t for t, _r in spans]
+        assert row.live is True
 
         # 2. 진행률 제자리 갱신 (두 번째 틱)
         spans_updated = [
@@ -374,10 +375,9 @@ class TestProgressLineSpansPreservation:
             spans=spans_updated,
             verdict=verdict,
         )
-        assert len(console._buffer) == 1
-        entry_updated = console._buffer[0]
-        assert entry_updated.get("spans") == spans_updated
-        assert entry_updated.get("verdict") == verdict
+        rows = console.rows()
+        assert len(rows) == 1, "제자리 갱신이어야 한다 (행 추가 금지)"
+        assert [t for t, _c in rows[0].spans] == [t for t, _r in spans_updated]
 
         # 3. 진행 완료 (is_progress=False 제자리 확정)
         done_spans = [("YOUTUBE ", "tag_youtube"), ("done: title.mp4", "value")]
@@ -388,10 +388,10 @@ class TestProgressLineSpansPreservation:
             spans=done_spans,
             verdict=verdict,
         )
-        assert len(console._buffer) == 1
-        entry_done = console._buffer[0]
-        assert entry_done.get("is_progress") is False
-        assert entry_done.get("spans") == done_spans
+        rows = console.rows()
+        assert len(rows) == 1
+        assert rows[0].live is False
+        assert [t for t, _c in rows[0].spans] == [t for t, _r in done_spans]
 
     def test_progress_bar_segment_colors_with_mint_head(self):
         from minint.ui.log_console import _line_segments
@@ -434,6 +434,6 @@ def test_error_slot_overwrites_one_line(qapp):
              False, False, component_id="analysis-error", is_progress=False)
     c.append("ANALYSIS ERROR: bot check - retry shortly (F12)",
              False, True, component_id="analysis-error", is_progress=False)
-    lines = [e["msg"] for e in c._buffer
-             if e.get("component_id") == "analysis-error"]
+    lines = [r.text for r in c.rows()
+             if r.component_id == "analysis-error"]
     assert lines == ["ANALYSIS ERROR: bot check - retry shortly (F12)"]

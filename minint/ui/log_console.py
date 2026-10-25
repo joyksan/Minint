@@ -85,7 +85,7 @@ class ConciseLogConsole:
         self.view.setModel(self.store.model)
         self.view.setItemDelegate(RowDelegate(self.view))
         self._sticky = StickyFollower(self.view)
-        self._buffer: deque = deque(maxlen=4096)
+        self._buffer: deque = deque(maxlen=cap or RING_CAP)
         self._row_counts: list = []
         self.last_status_block_count = 1
         # detach 동결 ID — 틱이 되살리면 안 되는 세대 (finalize 잠금과 다름).
@@ -99,6 +99,11 @@ class ConciseLogConsole:
     def entry_count(self) -> int:
         """링에 남은 엔트리 수 — 구 `len(_buffer)`."""
         return self.store.model.group_count()
+
+    @property
+    def cap(self) -> int:
+        """행 링 상한 — 구 `_buffer.maxlen`."""
+        return self.store._cap
 
     # ── 내부: 버퍼↔모델 동기 ──────────────────────────────
     def _model_index_of_entry(self, entry_idx: int) -> int:

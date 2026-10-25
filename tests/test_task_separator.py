@@ -27,7 +27,7 @@ from minint.ui.log_console import ConciseLogConsole
 
 
 def _sep_count(console):
-    return len([e for e in console._buffer if e.get("is_separator")])
+    return len([r for r in console.rows() if r.sep])
 
 
 class TestTaskQueueSeparator:
@@ -252,8 +252,8 @@ class TestTaskQueueSeparator:
 
         n = c.count_blocks_back_to(c.last_content_block_text())
         c.remove_last_blocks(n)
-        assert not any("2160p25" in str(e.get("msg") or "") for e in c._buffer), (
-            f"버퍼에 철회 대상이 남았다: {[e.get('msg') for e in c._buffer]!r}"
+        assert not any("2160p25" in r.text for r in c.rows()), (
+            f"행에 철회 대상이 남았다: {[r.text for r in c.rows()]!r}"
         )
 
         c.reflow()   # 리사이즈 시 호출되는 재구성
@@ -621,10 +621,10 @@ class TestStatusFlagIsDerived:
         c.append("ANAL RUN analyzing...", is_status=True)
         c.append("ANAL OK [제목]", is_status=True)
         assert c.last_log_was_status is True
-        buf_before = [e["msg"] for e in c._buffer]
+        buf_before = [r.text for r in c.rows()]
         c.reflow()
         assert c.last_log_was_status is True, "리플로우가 상태 줄을 잊었다"
-        assert [e["msg"] for e in c._buffer] == buf_before, "리플로우가 버퍼를 바꿨다"
+        assert [r.text for r in c.rows()] == buf_before, "리플로우가 버퍼를 바꿨다"
 
     def test_no_orphan_side_channel_flag(self, qapp):
         """BUG-22의 진짜 원인 — 전역 사이드채널 플래그가 남아 있지 않아야 한다.
@@ -679,19 +679,19 @@ class TestStatusLineResurrect:
           3. 그 외 개행(진짜 큐 경계)은 그대로 유지된다.
         """
         c = self._seed(qapp)
-        assert [e["msg"] for e in c._buffer] == [
+        assert [r.text for r in c.rows()] == [
             "[SYS] READY ready — input unlocked",
             "",                                   # separator (READY는 일반 줄)
             "ANAL RUN analyzing...",
-        ], [e["msg"] for e in c._buffer]
+        ], [r.text for r in c.rows()]
 
         c.append("ANAL OK [채널] · 제목", is_status=True)     # 결과가 덮어씀
         # analyzing이 덮어써졌고, 그 자리에 결과가 들어간다. 개행은 그대로.
-        assert [e["msg"] for e in c._buffer] == [
+        assert [r.text for r in c.rows()] == [
             "[SYS] READY ready — input unlocked",
             "",
             "ANAL OK [채널] · 제목",
-        ], [e["msg"] for e in c._buffer]
+        ], [r.text for r in c.rows()]
         # [핵심 불변식] 버퍼와 문서가 같은 내용을 보여야 한다.
         assert "analyzing..." not in "\n".join(c.text_lines()), "진행 줄이 남았다"
         assert "[채널] · 제목" in "\n".join(c.text_lines())
@@ -719,7 +719,7 @@ class TestStatusLineResurrect:
         # 화면 폭에 따라 글자가 잘린다. 클램프는 원문이 아니라 표시만
         # 건드리는 것이 계약이므로(원본은 _buffer 보존) 내용 정합성은 버퍼로,
         # 개행은 버퍼의 separator 항목으로 확인한다.
-        bufs = [e["msg"] for e in c._buffer if e.get("msg")]
+        bufs = [r.text for r in c.rows() if r.text]
         assert bufs == [
             "[SYS] READY ready — input unlocked",
             "ANAL OK [채널] · 제목",                # analyzing을 덮어쓴 자리
@@ -733,8 +733,8 @@ class TestStatusLineResurrect:
         #   '큐 경계 개행인가 단순 여백인가'를 구분할 수 없다. 버퍼는
         #   separator를 명시적으로 갖고 있으므로 그쪽이 정확한 판정 근거다.
         #   계약: READY 뒤 큐 경계 개행 1개는 남고, analyzing↔결과 사이에는 없다.
-        kinds = ["<SEP>" if e.get("is_separator") else e.get("msg", "")
-                 for e in c._buffer]
+        kinds = ["<SEP>" if r.sep else r.text
+                 for r in c.rows()]
         assert kinds == [
             "[SYS] READY ready — input unlocked",
             "<SEP>",                               # 큐 경계 개행 (유지)
@@ -751,9 +751,9 @@ class TestStatusLineResurrect:
         """리플로우 후에도 'analyzing...'이 없다."""
         c = self._seed(qapp)
         c.append("ANAL OK [채널] · 제목", is_status=True)
-        before = [e["msg"] for e in c._buffer]
+        before = [r.text for r in c.rows()]
         c.reflow()
-        after = [e["msg"] for e in c._buffer]
+        after = [r.text for r in c.rows()]
         assert before == after, "리플로우가 버퍼를 바꿨다"
         text = "\n".join(c.text_lines())
         assert "analyzing..." not in text, "진행 줄이 되살아났다"
@@ -789,7 +789,7 @@ class TestStatusLineResurrect:
         c.append("둘째 줄", is_status=False)
         c.append("상태", is_status=True)
         c.append("결과", is_status=True)
-        msgs = [e["msg"] for e in c._buffer]
+        msgs = [r.text for r in c.rows()]
         assert "첫 줄" in msgs and "둘째 줄" in msgs
         assert msgs[-1] == "결과"
 

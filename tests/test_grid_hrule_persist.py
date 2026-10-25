@@ -42,10 +42,9 @@ def test_verbatim_tail_kept(qapp):
     console = ConciseLogConsole()
     console.append("row\n\n", False, False, None, True,
                    verbatim=True, row_ids=[0, None, None])
-    n_verbatim_before = sum(
-        1 for e in console._buffer if e.get("verbatim"))
+    n_verbatim_before = sum(1 for r in console.rows() if r.verbatim)
     console.append("bg", False, False, None, False)
-    assert any(e.get("verbatim") for e in console._buffer)
-    assert sum(1 for e in console._buffer if e.get("verbatim")) == n_verbatim_before
+    assert any(r.verbatim for r in console.rows())
+    assert sum(1 for r in console.rows() if r.verbatim) == n_verbatim_before
     rows = _rows(console)
     assert sum(1 for r in rows if r.verbatim) == 3

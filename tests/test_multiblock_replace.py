@@ -24,15 +24,14 @@ def test_replace_component_refreshes_row_ids(qapp):
     assert c.replace_component(
         "tbl", "new-1\nnew-2", row_ids=["x", "y"]) is True
 
-    tbl = [e for e in c._buffer if e.get("component_id") == "tbl"]
-    assert len(tbl) == 1
-    assert tbl[0]["msg"] == "new-1\nnew-2"
-    assert tbl[0]["row_ids"] == ["x", "y"], "row_ids stale — 클릭이 엉뚱한 행"
+    tbl = [r for r in c.rows() if r.component_id == "tbl"]
+    assert "\n".join(r.text for r in tbl) == "new-1\nnew-2"
+    assert [r.row_id for r in tbl] == ["x", "y"], "row_ids stale — 클릭이 엉뚱한 행"
 
     # 주변 엔트리 보존 + 행 수 정합.
-    assert c._buffer[0].get("msg") == "head"
-    assert c._buffer[-1].get("msg") == "tail"
-    assert c.store.model.rowCount() == sum(c._row_counts)
+    assert c.rows()[0].text == "head"
+    assert c.rows()[-1].text == "tail"
+    assert c.store.model.rowCount() == 4, "head + 표 2행 + tail"
 
     # 모델 행에 새 매핑이 실렸는지 (구 3행 → 신 2행).
     model = c.store.model

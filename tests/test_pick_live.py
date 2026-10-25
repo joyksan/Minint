@@ -71,9 +71,9 @@ class TestTickPreservesPick:
         qapp.processEvents()
         assert win._batch_pick_open(batch.batch_id) is True
         l4 = next(
-            e for e in win.console._buffer
-            if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert " | S | " in l4["msg"]
+            r for r in win.console.rows()
+            if r.component_id == batch_line_id(batch.batch_id, 4))
+        assert " | S | " in l4.text
 
         tick = LogEvent(msg="downloading...", pct=55.0, speed="3.0M/s",
                         is_progress=True)
@@ -83,9 +83,9 @@ class TestTickPreservesPick:
 
         assert win._batch_pick_open(batch.batch_id) is True
         l4 = next(
-            e for e in win.console._buffer
-            if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert " | S | " in l4["msg"], "틱이 S를 E로 덮으면 클릭이 죽는다"
+            r for r in win.console.rows()
+            if r.component_id == batch_line_id(batch.batch_id, 4))
+        assert " | S | " in l4.text, "틱이 S를 E로 덮으면 클릭이 죽는다"
 
     def test_done_absorb_keeps_sav(self, win, qapp) -> None:
         from minint.foundation.diagnostics.log_event import LogEvent
@@ -100,9 +100,9 @@ class TestTickPreservesPick:
         qapp.processEvents()
         assert m1.state == TaskState.FINISHED
         l4 = next(
-            e for e in win.console._buffer
-            if e.get("component_id") == batch_line_id(batch.batch_id, 4))
-        assert " | S | " in l4["msg"]
+            r for r in win.console.rows()
+            if r.component_id == batch_line_id(batch.batch_id, 4))
+        assert " | S | " in l4.text
 
 
 class TestEscPickFirst:

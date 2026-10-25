@@ -166,7 +166,7 @@ def test_remove_component_deletes_entry_for_dynamic_position():
     console.append("old line", False, False, None, True, component_id="format-picker-table")
     assert console.remove_component("format-picker-table") is True
     assert all(
-        e.get("component_id") != "format-picker-table" for e in console._buffer
+        r.component_id != "format-picker-table" for r in console.rows()
     )
     assert console.remove_component("format-picker-table") is False
 
