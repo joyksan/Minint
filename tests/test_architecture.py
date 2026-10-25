@@ -45,7 +45,6 @@ FORBIDDEN_EDGES = {
 KNOWN_DEAD_MODULES = {
     "minint.infra.provisioning.channel_transition",
     "minint.media.fetch",
-    "minint.ui.card_rows",
 }
 
 
