@@ -41,7 +41,6 @@ MIRROR_MODULES = [
     "minint.ui.log_mirror",
     "minint.ui.main_window",
     "minint.ui.theme",
-    "minint.ui.tui_grid",
     # minint.ui.components
     "minint.ui.components.action_bar",
     # minint.control

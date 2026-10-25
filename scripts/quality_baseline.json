@@ -8,7 +8,7 @@
   "forwarder_ratio": 38.7,
   "private_attr_cross_layer": 146,
   "silent_pass_count": 493,
-  "dead_modules": 4,
+  "dead_modules": 3,
   "duplicate_constants": 2,
   "shadowed_constants": 4,
   "prose_ratio_max": 55.8,
