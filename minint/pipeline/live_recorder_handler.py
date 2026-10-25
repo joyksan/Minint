@@ -757,8 +757,9 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
                         _kill_live_proc(proc, ctx, "user cancel (idle)")
                         break
                     # [결함 5 연동] 워치독 하트비트 (ctx에 워치독 참조가 있다면)
-                    _try_watchdog_heartbeat(ctx, last_watchdog_heartbeat)
-                    last_watchdog_heartbeat = time.monotonic()
+                    last_watchdog_heartbeat = _try_watchdog_heartbeat(
+                        ctx, last_watchdog_heartbeat
+                    )
 
                 if chunk is not None:
                     if not chunk:
@@ -848,10 +849,14 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
 
 
 def _try_watchdog_heartbeat(ctx, last_heartbeat_time):
-    """컨텍스트에서 사용 가능한 워치독에 하트비트 시도 (5초 간격)."""
+    """컨텍스트에서 사용 가능한 워치독에 하트비트 시도 (5초 간격).
+
+    다음 호출에 넘길 기준 시각을 반환한다. 호출부가 반환값을 다시 넘기지
+    않으면 매 타임아웃마다 기준 시각이 리셋되어 영원히 발화하지 않는다.
+    """
     now = time.monotonic()
     if now - last_heartbeat_time < _WATCHDOG_HEARTBEAT_INTERVAL:
-        return
+        return last_heartbeat_time
     for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
         wd = getattr(ctx, attr, None)
         if wd and hasattr(wd, "heartbeat"):
@@ -864,3 +869,4 @@ def _try_watchdog_heartbeat(ctx, last_heartbeat_time):
                 )
                 raw_log.raw("LIVE", emit_error_standard("LIVE", "LIVE", "_try_watchdog_heartbeat error", f"{type(e).__name__}: {e}"), to_tui=False)
             break
+    return now

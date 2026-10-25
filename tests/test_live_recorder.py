@@ -279,6 +279,65 @@ def test_record_live_stream_nonblocking_read(monkeypatch, tmp_path):
     finish.assert_called_once_with(ctx, True, str(out_file), 0)
 
 
+def test_watchdog_heartbeat_throttles_and_returns_clock(monkeypatch):
+    """하트비트는 간격을 지키고, 다음 호출에 넘길 기준 시각을 반환한다."""
+    beats = []
+    ctx = SimpleNamespace(
+        _download_watchdog=SimpleNamespace(heartbeat=lambda: beats.append(1))
+    )
+    monkeypatch.setattr(live_recorder, "_WATCHDOG_HEARTBEAT_INTERVAL", 1.0)
+    clock = iter([10.0, 10.5, 11.1])
+    monkeypatch.setattr(live_recorder.time, "monotonic", lambda: next(clock))
+
+    first = live_recorder._try_watchdog_heartbeat(ctx, 0.0)
+    second = live_recorder._try_watchdog_heartbeat(ctx, first)
+    third = live_recorder._try_watchdog_heartbeat(ctx, second)
+
+    assert len(beats) == 2
+    assert (first, second, third) == (10.0, 10.0, 11.1)
+
+
+def test_record_live_stream_feeds_heartbeat_clock_back(monkeypatch, tmp_path):
+    """릴레이 루프는 하트비트 반환값을 다음 기준 시각으로 되먹인다."""
+    import queue
+
+    proc = Mock()
+    proc.stdout = BytesIO(b"")
+    proc.stderr = BytesIO(b"")
+    proc.poll.return_value = None
+    proc.wait.return_value = 0
+
+    monkeypatch.setattr(live_recorder.subprocess, "Popen", Mock(return_value=proc))
+    monkeypatch.setattr(live_recorder, "handle_stream_finish", Mock(return_value=True))
+    monkeypatch.setattr(live_recorder, "raw_log", Mock())
+
+    seen = []
+
+    def fake_heartbeat(ctx, last):
+        seen.append(last)
+        return 42.0
+
+    monkeypatch.setattr(live_recorder, "_try_watchdog_heartbeat", fake_heartbeat)
+
+    timeouts = {"left": 2}
+
+    def fake_get(self, timeout=None):
+        if timeouts["left"]:
+            timeouts["left"] -= 1
+            raise queue.Empty
+        return b""
+
+    monkeypatch.setattr(queue.Queue, "get", fake_get)
+
+    ctx = DownloadContext(
+        cfg={"download_path": str(tmp_path)},
+        speed_win=SpeedWindow(),
+    )
+    live_recorder.record_live_stream(ctx, ["ffmpeg"], str(tmp_path / "live.ts"))
+
+    assert seen == [0.0, 42.0]
+
+
 def test_record_live_stream_cancel_during_read(monkeypatch, tmp_path):
     """읽기 도중 취소 신호가 오면 즉시 프로세스를 죽이고 빠져나와야 한다."""
     import time
