@@ -138,7 +138,7 @@ class AnalysisAuxMixin:
         덮고, 완료는 스탬프 한 줄이 남는다. 카드와는 항상 분리된다.
         """
         anchor = getattr(self, "_stamp_anchor", "brand-header")
-        if console._entry_index_of_component(anchor) is None:
+        if not console.has_component(anchor):
             return "brand-header"
         return anchor
 
@@ -180,7 +180,7 @@ class AnalysisAuxMixin:
             console = getattr(win, "console", None)
             if console is None:
                 return False
-            if console._entry_index_of_component("dep-heal-hud") is not None:
+            if console.has_component("dep-heal-hud"):
                 return False
             from minint.foundation.diagnostics.log_emitter_service import (
                 BAR_WIDTH,
@@ -214,7 +214,7 @@ class AnalysisAuxMixin:
             console = getattr(win, "console", None)
             if console is None:
                 return False
-            if console._entry_index_of_component("dep-heal-hud") is None:
+            if not console.has_component("dep-heal-hud"):
                 return False
             from minint.foundation.diagnostics.log_emitter_service import (
                 BAR_WIDTH,

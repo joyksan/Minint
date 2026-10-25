@@ -111,6 +111,20 @@ class LogRowModel(QAbstractListModel):
         """링에 남은 엔트리 수 — 구 `len(_buffer)`."""
         return len({r.group for r in self._rows})
 
+    def group_runs(self) -> list[tuple[int, int]]:
+        """엔트리 그룹별 (start, count) — 앞에서 뒤로."""
+        runs: list[tuple[int, int]] = []
+        i = 0
+        n = len(self._rows)
+        while i < n:
+            g = self._rows[i].group
+            j = i + 1
+            while j < n and self._rows[j].group == g:
+                j += 1
+            runs.append((i, j - i))
+            i = j
+        return runs
+
     def snapshot(self) -> list[Row]:
         """행 스냅샷 — 테스트·진단용 읽기 전용 복사."""
         return list(self._rows)
