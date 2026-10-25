@@ -31,6 +31,7 @@ from minint.infra.ytdlp.inprocess import download_error_class as _download_error
 # 메인 디스패처
 from .dispatch import download_target
 from .error import (
+    _WATCHDOG_HEARTBEAT_INTERVAL,
     _emit_error_log,
     _emit_skip_log,
     _FormatQualityLoss,
