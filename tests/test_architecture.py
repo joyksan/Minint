@@ -42,9 +42,7 @@ FORBIDDEN_EDGES = {
 
 # P1에서 하나씩 삭제할 때 이 집합에서도 함께 지운다 — 교체된 사문이
 # 같은 개수로 숨는 것을 막기 위해 이름까지 고정한다.
-KNOWN_DEAD_MODULES = {
-    "minint.media.fetch",
-}
+KNOWN_DEAD_MODULES: set[str] = set()
 
 
 @pytest.fixture(scope="module")
