@@ -1560,6 +1560,41 @@ if __name__ == "__main__":
         ],
     }
 
+    # [CI-safe 구조 검사] 파일·네트워크를 건드리지 않고 레지스트리와
+    # CLI 배선만 검증한다. 실제 수급 E2E는 MININT_HEAL_E2E=1로 따로 돌린다.
+    if "--selftest" in sys.argv[1:]:
+        _errors = []
+        for _name, _spec in CASES.items():
+            if not (isinstance(_spec, tuple) and len(_spec) == 2):
+                _errors.append(f"CASES[{_name}] 형식")
+                continue
+            _target_rel, _witness = _spec
+            if not isinstance(_target_rel, str) or not callable(_witness):
+                _errors.append(f"CASES[{_name}] target/witness")
+        for _mode, _spec in MODES.items():
+            if not (isinstance(_spec, tuple) and len(_spec) == 2):
+                _errors.append(f"MODES[{_mode}] 형식")
+                continue
+            _apply, _label = _spec
+            if _apply is not None and not callable(_apply):
+                _errors.append(f"MODES[{_mode}] apply")
+            if not isinstance(_label, str):
+                _errors.append(f"MODES[{_mode}] label")
+        for _group, _items in EDGE_GROUPS.items():
+            for _case, _mode in _items:
+                if _case not in CASES:
+                    _errors.append(f"EDGE_GROUPS[{_group}] 미등록 케이스 {_case}")
+                if _mode not in MODES:
+                    _errors.append(f"EDGE_GROUPS[{_group}] 미등록 모드 {_mode}")
+        if _errors:
+            log("selftest FAIL — " + "; ".join(_errors))
+            sys.exit(1)
+        log(
+            f"selftest OK — {len(CASES)} cases, {len(MODES)} modes, "
+            f"{sum(len(v) for v in EDGE_GROUPS.values())} edge entries"
+        )
+        sys.exit(0)
+
     def _usage() -> None:
         log("사용법: uv run python scripts/heal_matrix.py <선택> [모드] [케이스...]")
         log("\n선택:")
@@ -1569,6 +1604,7 @@ if __name__ == "__main__":
         log("  all [모드]      모든 케이스를 지정 모드로")
         log("  comp:<컴포넌트> 그 컴포넌트 케이스만 (예: comp:ffmpeg)")
         log("  <케이스> [모드]  단일 케이스")
+        log("  --selftest      레지스트리/CLI 구조만 검사 (파일·네트워크 무접촉)")
         log("\n[scope 세분화] 뒤에 케이스를 나열하면 그것만 순서대로 돈다:")
         log("  ... ffmpeg node_bin        → 2건만 (모드는 각자 지정 기본값)")
         log("  ... truncate ffmpeg        → ffmpeg만 truncate로")

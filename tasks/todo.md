@@ -83,9 +83,12 @@
 - [ ] **B-WIN**: Windows 플랫폼 분기 검증 — 실기 확인 전까지 유보.
 - [ ] **B-G5-TEST**: 쿠키 게이트 단언 테스트 (현재 없음).
 
+## 검증 자산
+
+- `scripts/heal_matrix.py`: deps 수급 E2E 드라이버 — `--selftest`(CI) + `MININT_HEAL_E2E=1`(실제 수급).
+
 ## 제외·유보 (재론 금지 — 사유는 archive 부록)
 
-- `scripts/heal_matrix.py`(1671줄): 단일 목적 E2E 드라이버, 정책 범위 `minint/` 한정.
 - 네이티브 드래그 복사 → "행 복사 / 전체 복사" 액션 대체 (실손실 1건 수용).
 - 문서 100+건 재작성 중 "A-2 이벤트버스 역전"은 D-GOD-SEAM 충돌로 기각 —
   단 Phase V2 A축에서 판정 종결 대상.
