@@ -14,9 +14,6 @@ class TwitchHandler:
     def match(self, url: str) -> bool:
         return "twitch.tv" in str(url or "").lower()
 
-    def classify(self, url: str) -> str:
-        return ""  # kind 판정은 classifier_service (M2와 동일)
-
     def download(self, ctx, item) -> bool | str:
         # [M6] shim 제거 — 모듈 경유 직접 참조.
         # LIVE 릴레이는 yt-dlp 포맷 추출+ffmpeg 구조라 사이트 불문 동일

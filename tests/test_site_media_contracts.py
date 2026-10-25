@@ -7,7 +7,7 @@ from minint.sites.protocol import SiteHandler
 
 
 def test_site_handler_contract():
-    for m in ("match", "classify", "download", "cookie_domains", "referer"):
+    for m in ("match", "download", "cookie_domains", "referer"):
         assert m in SiteHandler.__protocol_attrs__ or hasattr(SiteHandler, m)
 
 

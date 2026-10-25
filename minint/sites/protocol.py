@@ -11,14 +11,6 @@ class SiteHandler(Protocol):
         """이 핸들러가 담당하는 URL인지."""
         ...
 
-    def classify(self, url: str) -> str:
-        """kind 판정 (VOD/LIVE/CLIP/PLAYLIST…) — 도메인 `in` 체인 대체.
-
-        M1: kind 판정은 classifier_service 소유 — 핸들러는 "" 반환.
-        M2에서 핸들러로 흡수 예정.
-        """
-        ...
-
     def download(self, ctx, item) -> bool | str:
         """항목 다운로드 — dispatch가 위임한다 (M1).
 

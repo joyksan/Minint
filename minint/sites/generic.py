@@ -8,9 +8,6 @@ class GenericHandler:
     def match(self, url: str) -> bool:
         return False  # 직접 매칭 안 함 — registry 폴백 전용
 
-    def classify(self, url: str) -> str:
-        return ""  # kind 판정은 classifier_service (M2 흡수 예정)
-
     def download(self, ctx, item) -> bool | str:
         # [M6] shim 제거 — 모듈 경유 직접 참조.
         return _vod_mod._download_vod(ctx, item.url)

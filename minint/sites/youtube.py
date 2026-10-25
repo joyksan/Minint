@@ -11,9 +11,6 @@ class YoutubeHandler:
         u = str(url or "").lower()
         return "youtube.com" in u or "youtu.be" in u
 
-    def classify(self, url: str) -> str:
-        return ""  # kind 판정은 classifier_service (M2 흡수 예정)
-
     def download(self, ctx, item) -> bool | str:
         # [M6] shim 제거 — 모듈 경유 직접 참조 (패치점 유지: 호출마다 속성 조회).
         if item.kind == ContentKind.LIVE:
