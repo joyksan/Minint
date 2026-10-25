@@ -321,13 +321,16 @@ def test_record_live_stream_feeds_heartbeat_clock_back(monkeypatch, tmp_path):
 
     timeouts = {"left": 2}
 
-    def fake_get(self, timeout=None):
-        if timeouts["left"]:
-            timeouts["left"] -= 1
-            raise queue.Empty
-        return b""
+    class _LocalQueue(queue.Queue):
+        """이 테스트가 만든 큐만 가로챈다 — 전역 Queue.get 패치는 raw-log 스레드를 죽인다."""
 
-    monkeypatch.setattr(queue.Queue, "get", fake_get)
+        def get(self, timeout=None):
+            if timeouts["left"]:
+                timeouts["left"] -= 1
+                raise queue.Empty
+            return b""
+
+    monkeypatch.setattr(live_recorder.queue, "Queue", _LocalQueue)
 
     ctx = DownloadContext(
         cfg={"download_path": str(tmp_path)},
