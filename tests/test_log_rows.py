@@ -30,7 +30,7 @@ def test_row_ids_mismatch_dropped():
 
 def test_separator_row():
     rows = entry_to_rows({"is_separator": True}, first_key=3)
-    assert rows == [Row(text="", sep=True, key=3)]
+    assert rows == [Row(text="", sep=True, key=3, group=3)]
 
 
 def test_card_id_parse():
@@ -69,3 +69,14 @@ def test_error_spans_keep_tag():
 def test_media_ref_kept():
     rows = entry_to_rows(_entry(msg="done", media_ref="/tmp/x.mp4"))
     assert rows[0].media_ref == "/tmp/x.mp4"
+
+
+def test_row_carries_entry_meta():
+    """엔트리 메타가 행에 실린다 — `_buffer` 없이 재빌드하기 위한 전제."""
+    rows = entry_to_rows(
+        {"msg": "x", "is_error": True, "fg_color": "#123456",
+         "no_wrap": True, "component_id": "c"},
+        first_key=7,
+    )
+    r = rows[0]
+    assert (r.error, r.fg_color, r.no_wrap, r.group) == (True, "#123456", True, 7)

@@ -157,3 +157,30 @@ def test_live_row_lookup_is_under_budget_at_full_buffer(qapp):
         f"live 행 조회 {best*1000:.2f}ms (예산 2ms) — "
         "Qt 인덱스 왕복으로 퇴행했는지 확인"
     )
+
+
+def test_group_bounds_and_count(qapp):
+    """엔트리 그룹 = 같은 `group`의 연속 행 — `_row_counts` 대체."""
+    from minint.ui.log_rows import entry_to_rows
+
+    m = LogRowModel()
+    m.append_rows(entry_to_rows({"msg": "a1\na2"}, first_key=0)
+                  + entry_to_rows({"msg": "b1"}, first_key=10))
+
+    assert m.group_bounds(0) == (0, 2)
+    assert m.group_bounds(1) == (0, 2)
+    assert m.group_bounds(2) == (2, 1)
+    assert m.group_count() == 2
+    assert [r.text for r in m.snapshot()] == ["a1", "a2", "b1"]
+
+
+def test_last_row_index_of_picks_latest_generation(qapp):
+    """재입양은 최신 세대를 깨운다 — row_index_of(첫)와 다르다."""
+    m = LogRowModel()
+    m.append_rows([
+        Row(text="old", component_id="c", group=0),
+        Row(text="new", component_id="c", live=True, group=1),
+    ])
+    assert m.row_index_of("c") == 0
+    assert m.last_row_index_of("c") == 1
+    assert m.last_row_index_of(None) is None

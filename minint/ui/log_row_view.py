@@ -85,6 +85,36 @@ class LogRowModel(QAbstractListModel):
                 return i
         return None
 
+    def last_row_index_of(self, component_id: str | None) -> int | None:
+        """component 마지막 행 인덱스 — 재입양은 최신 세대를 깨운다."""
+        if not component_id:
+            return None
+        for i in range(len(self._rows) - 1, -1, -1):
+            if self._rows[i].component_id == component_id:
+                return i
+        return None
+
+    def group_bounds(self, index: int) -> tuple[int, int]:
+        """index가 속한 엔트리 그룹의 (start, count) — 같은 `group`은 연속."""
+        if not (0 <= index < len(self._rows)):
+            return (0, 0)
+        g = self._rows[index].group
+        start = index
+        while start > 0 and self._rows[start - 1].group == g:
+            start -= 1
+        end = index + 1
+        while end < len(self._rows) and self._rows[end].group == g:
+            end += 1
+        return (start, end - start)
+
+    def group_count(self) -> int:
+        """링에 남은 엔트리 수 — 구 `len(_buffer)`."""
+        return len({r.group for r in self._rows})
+
+    def snapshot(self) -> list[Row]:
+        """행 스냅샷 — 테스트·진단용 읽기 전용 복사."""
+        return list(self._rows)
+
     def remove_rows_at(self, pos: int, count: int) -> bool:
         if count <= 0 or not (0 <= pos < len(self._rows)):
             return False

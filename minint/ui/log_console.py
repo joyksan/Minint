@@ -20,7 +20,7 @@ from minint.ui.log_render import (
 )
 from minint.ui.log_row_view import ROW_ROLE, LogListView, RowDelegate, StickyFollower
 from minint.ui.log_rows import Row, entry_to_rows
-from minint.ui.log_store import LogStore
+from minint.ui.log_store import RING_CAP, LogStore
 from minint.ui.row_interact import (
     pick_hover_pointer,  # noqa: F401 — 상동
 )
@@ -77,11 +77,11 @@ def _entry(msg, is_status, is_error, fg_color, no_wrap, line: LogLine) -> dict:
 class ConciseLogConsole:
     """간결 로그 패널 — 엔트리 기록 + 행 모델 소유."""
 
-    def __init__(self, view=None, journal=None):
+    def __init__(self, view=None, journal=None, cap: int | None = None):
         # [Y-2c4] 구 하네스(QTextEdit 전달)는 뷰로 쓰지 않고 버린다 —
         # 모델 기반이라 문서 위젯이 필요 없다. prod는 view=None/QListView.
         self.view = view if isinstance(view, LogListView) else LogListView()
-        self.store = LogStore(journal=journal)
+        self.store = LogStore(cap=cap or RING_CAP, journal=journal)
         self.view.setModel(self.store.model)
         self.view.setItemDelegate(RowDelegate(self.view))
         self._sticky = StickyFollower(self.view)
@@ -90,6 +90,15 @@ class ConciseLogConsole:
         self.last_status_block_count = 1
         # detach 동결 ID — 틱이 되살리면 안 되는 세대 (finalize 잠금과 다름).
         self._detached: set = set()
+
+    # ── 조회 (테스트·진단) ────────────────────────────────
+    def rows(self) -> list:
+        """행 스냅샷 — 엔트리 뷰 대체 (읽기 전용)."""
+        return self.store.model.snapshot()
+
+    def entry_count(self) -> int:
+        """링에 남은 엔트리 수 — 구 `len(_buffer)`."""
+        return self.store.model.group_count()
 
     # ── 내부: 버퍼↔모델 동기 ──────────────────────────────
     def _model_index_of_entry(self, entry_idx: int) -> int:

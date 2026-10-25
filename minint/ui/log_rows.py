@@ -15,7 +15,13 @@ from minint.ui.theme import LOG_COLOR_ACCENT, LOG_COLOR_VALUE
 
 @dataclass(frozen=True)
 class Row:
-    """렌더 1줄 — 전 필드 발행 확정."""
+    """렌더 1줄 — 전 필드 발행 확정.
+
+    엔트리(발행 1건)의 메타를 행이 그대로 들고 있다 — `_buffer`·`_row_counts`
+    병렬 구조를 없애기 위해서다. 같은 엔트리에서 나온 행은 `group`이 같고
+    연속이다. 재빌드에 필요한 보존 필드(`error`·`fg_color`·`no_wrap`)도
+    여기 있으므로, 엔트리 dict 없이 행만으로 제자리 갱신이 성립한다.
+    """
 
     text: str
     spans: tuple[tuple[str, str], ...] = ()
@@ -29,6 +35,10 @@ class Row:
     status: bool = False
     zones: tuple[tuple[str, int, int], ...] = ()
     key: int = -1
+    error: bool = False
+    fg_color: str | None = None
+    no_wrap: bool = False
+    group: int = -1
 
 
 def card_id_of(component_id: str | None) -> str | None:
@@ -65,7 +75,7 @@ def _row_segments(line: str, entry: dict, seg) -> tuple[tuple[str, str], ...]:
 def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
     """버퍼 엔트리 1건 → Row 목록 (줄·색·매핑 확정)."""
     if entry.get("is_separator"):
-        return [Row(text="", sep=True, key=first_key)]
+        return [Row(text="", sep=True, key=first_key, group=first_key)]
     msg = str(entry.get("msg", ""))
     no_wrap = bool(entry.get("no_wrap", False))
     row_ids = entry.get("row_ids")
@@ -94,6 +104,10 @@ def entry_to_rows(entry: dict, first_key: int = 0) -> list[Row]:
                 status=bool(entry.get("is_status", False)),
                 zones=tuple(zones) if zones else (),
                 key=first_key + len(rows),
+                error=bool(entry.get("is_error", False)),
+                fg_color=entry.get("fg_color"),
+                no_wrap=no_wrap,
+                group=first_key,
             ))
             li += 1
     return rows
