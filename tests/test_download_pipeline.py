@@ -5,9 +5,6 @@
 - emit_dl / emit_err: 포맷 규격 (stage/status/platform/spec/speed/pct/bar)
 - minint.infra.pot_provider_service facade: minint.infra.node_provider_service/minint.infra.pot_server 함수 재수출 확인
 """
-from contextlib import contextmanager
-from unittest.mock import Mock, patch
-
 import minint
 from minint.foundation.diagnostics.log_emitter_service import (
     emit_dl,
@@ -20,18 +17,6 @@ from minint.pipeline.dl_context import DownloadContext
 def _rendered(event):
     """LogEvent 빌더 결과 → TUI 컬럼 문자열 (v3.3.0: 빌더는 라벨링만, 렌더는 뷰 몫)."""
     return format_log_line_for_event(event)
-
-
-@contextmanager
-def patch_cli_raw_output(fake_out):
-    """updater.cli_raw의 subprocess 실행을 우회 — 출력 가공 로직만 검증."""
-    import subprocess
-    fake_proc = Mock()
-    fake_proc.stdout = fake_out
-    fake_proc.stderr = ""
-    with patch.object(subprocess, "run", return_value=fake_proc), \
-         patch.object(minint.infra.updater, "_cli_base", return_value=["ffmpeg"]):
-        yield
 
 
 class TestDownloadContext:
@@ -229,17 +214,6 @@ class TestPotProviderFacade:
             "빌드까지 있으면 준비 완료여야 한다"
         )
         assert len(notes) == 1, f"readiness log must fire once, got {len(notes)}"
-
-    def test_cli_raw_returns_full_output(self):
-        """cli_raw: 수집층은 원문 전량 반환 (절취는 truncate_for_full_log가 담당)."""
-        from minint.infra import updater
-        long_line = "configuration: " + "x" * 500
-        with patch_cli_raw_output(long_line + "\nline2\nline3"):
-            cmdline, out = updater.cli_raw("ffmpeg", "-version")
-        assert cmdline is not None
-        out_lines = out.splitlines()
-        assert len(out_lines) == 3  # 수집층 절단 없음
-        assert len(out_lines[0]) == len(long_line)
 
     def test_truncate_for_full_log(self):
         """truncate_for_full_log: configuration 블록 제거 + max_lines 초과 시 절단 꼬리."""

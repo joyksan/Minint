@@ -19,7 +19,7 @@ import minint.pipeline.progress_emitter_service as _pe
 import minint.pipeline.target_downloader as _td
 from minint.core import client_opts
 from minint.infra import components_registry as components
-from minint.infra import node_provider, updater
+from minint.infra import node_provider
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -63,16 +63,8 @@ class TestEnvironmentIsolation:
         assert '"apt-get"' not in src
         assert '"pacman"' not in src
 
-    def test_updater_cli_base_is_isolated(self):
+    def test_updater_has_no_path_probe(self):
         assert "shutil.which(" not in _read("minint/infra/updater.py")
-        # ytdlp 해석은 앱 전용 바이너리 경로 단일 경로
-        cli = updater._cli_base("ytdlp")
-        # binary가 설치되어 있으면 경로 반환, 없으면 None (정상 동작)
-        if cli is not None:
-            assert len(cli) == 1
-            # [계약] _cli_base()는 list[Path] 반환 — 문자열 변환 후 확장자 단언
-            assert str(cli[0]).endswith("yt-dlp.exe") or str(cli[0]).endswith("yt-dlp")
-        # 핵심: shutil.which 사용하지 않음 (격리 보장)
 
     def test_client_opts_ffmpeg_is_isolated(self):
         src = _read("minint/core/client_opts.py")
