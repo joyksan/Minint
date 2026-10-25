@@ -345,14 +345,12 @@ def _not_installed() -> Exception:
 
 
 __all__ = [
-    "ProbeResult",
     "bootstrap",
     "download",
     "download_error_class",
     "extract_cookies_from_browser",
     "extract_info",
     "load",
-    "probe",
     "reset_cache",
     "youtube_dl_class",
 ]

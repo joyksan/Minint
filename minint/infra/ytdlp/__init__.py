@@ -24,7 +24,6 @@ __all__ = [
     # Logger
     "PROGRESS_COMPONENT_ID",
     # Inprocess
-    "ProbeResult",
     "YtLoggerBridge",
     # Runner & Exceptions
     "YtdlpError",
