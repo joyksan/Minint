@@ -54,7 +54,6 @@ from minint.ui.components import ActionBarWidget
 from minint.ui.enrich_controller import EnrichController
 from minint.ui.input_surface import MainWindowInputMixin
 from minint.ui.key_routing import MainWindowKeysMixin
-from minint.ui.log_journal import LogJournal
 from minint.ui.log_windows import MainWindowLogsMixin, _GuiLogBridge
 from minint.ui.pick_controller import PickController
 from minint.ui.pick_delegates import MainWindowPickDelegatesMixin
@@ -462,8 +461,7 @@ class MainWindow(
         self.te_concise.task_click_handler = self._on_task_card_click
         # [TaskCard] 호버 하이라이트 — 클릭 판정 재사용
         self.te_concise.task_hover_handler = self._on_task_hover
-        self.console = log_console.ConciseLogConsole(
-            self.te_concise, journal=LogJournal())
+        self.console = log_console.ConciseLogConsole(self.te_concise)
 
         clay.addWidget(self.te_concise, 1)
         main_layout.addWidget(self.console_group, stretch=1)

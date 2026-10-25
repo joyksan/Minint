@@ -15,10 +15,9 @@ RING_CAP = 4096  # 문서 링과 동일 상한 (Y-5 sqlite 페이징까지 유�
 class LogStore:
     """append-only 행 저장소 (+상태줄 덮어쓰기·component 수술)."""
 
-    def __init__(self, cap: int = RING_CAP, journal=None) -> None:
+    def __init__(self, cap: int = RING_CAP) -> None:
         self.model = LogRowModel()
         self._cap = max(1, int(cap))
-        self._journal = journal
         self._next_key = 0
         self._last_count = 0
         self._last_was_status = False
@@ -77,10 +76,4 @@ class LogStore:
     def _trim(self) -> None:
         over = len(self) - self._cap
         if over > 0:
-            if self._journal is not None:
-                # 오버플로는 저널에 보관 후 윈도우에서 제거 (무손실 링).
-                doomed = [self.model.data(self.model.index(i, 0), ROW_ROLE)
-                          for i in range(over)]
-                self._journal.append_rows(
-                    [r for r in doomed if isinstance(r, Row)])
             self.model.remove_rows_at(0, over)
