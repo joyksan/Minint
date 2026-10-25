@@ -155,12 +155,7 @@ class ConciseLogConsole:
 
     def _live_row_index(self, component_id: str) -> int | None:
         """살아있는(`live`) 첫 행 — frozen(detach) 부활 금지."""
-        model = self.store.model
-        for i in range(model.rowCount()):
-            r = model.data(model.index(i, 0), ROW_ROLE)
-            if isinstance(r, Row) and r.component_id == component_id and r.live:
-                return i
-        return None
+        return self.store.model.live_row_index_of(component_id)
 
     @property
     def last_log_was_status(self) -> bool:

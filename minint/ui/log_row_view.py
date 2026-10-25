@@ -71,6 +71,20 @@ class LogRowModel(QAbstractListModel):
                 return i
         return None
 
+    def live_row_index_of(self, component_id: str | None) -> int | None:
+        """살아있는(`live`) component의 첫 행 — frozen(detach) 부활 금지.
+
+        [왜 리스트를 직접 훑나] `data(index(i, 0))`는 행마다 QModelIndex를
+        만들고 Python `data()`를 왕복한다. 4,000행 실측 5.62ms/call →
+        리스트 직접 순회 0.14ms/call. 진행틱이 매번 부르는 경로다(§66).
+        """
+        if not component_id:
+            return None
+        for i, row in enumerate(self._rows):
+            if row.component_id == component_id and row.live:
+                return i
+        return None
+
     def remove_rows_at(self, pos: int, count: int) -> bool:
         if count <= 0 or not (0 <= pos < len(self._rows)):
             return False

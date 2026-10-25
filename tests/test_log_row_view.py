@@ -1,4 +1,6 @@
 """Y-2a 모델·delegate — Qt 필요, main_window 미배선."""
+import time
+
 from PySide6.QtCore import QModelIndex
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QListView, QStyleOptionViewItem
@@ -128,3 +130,30 @@ def test_sticky_follower(qapp):
     m.append_rows([_R(text="top")])
     qapp.processEvents()
     assert sb.value() == 0
+
+
+def test_live_row_lookup_is_under_budget_at_full_buffer(qapp):
+    """[§66] 진행틱 경로 — 4,096행에서 live 행 조회 예산 2ms.
+
+    2026-10-25 실측: `data(index(i,0))` 왕복은 5.62ms/call, `_rows` 직접
+    순회는 0.14ms/call. 틱 1회가 이 조회를 4번 하므로 Qt 인덱스 스캔이
+    돌아오면 틱당 22ms — 프레임 예산(16.7ms)을 넘겨 화면이 끊긴다.
+    """
+    m = LogRowModel()
+    m.append_rows([
+        Row(text=f"l{i}", component_id="c0" if i == 0 else None, live=(i == 0))
+        for i in range(4096)
+    ])
+
+    times = []
+    for _ in range(5):
+        t0 = time.perf_counter()
+        idx = m.live_row_index_of("c0")
+        times.append(time.perf_counter() - t0)
+
+    assert idx == 0, "live 행을 못 찾았다 — 최악(전체 스캔) 경로를 재려면 0이어야 한다"
+    best = min(times)
+    assert best < 0.002, (
+        f"live 행 조회 {best*1000:.2f}ms (예산 2ms) — "
+        "Qt 인덱스 왕복으로 퇴행했는지 확인"
+    )
