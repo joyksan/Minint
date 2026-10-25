@@ -28,6 +28,22 @@ METRICS = (
     "max_func_statements",
     "dead_constants",
     "duplicate_functions",
+    "max_composed_methods",
+    "forwarder_ratio",
+    "private_attr_cross_layer",
+    "silent_pass_count",
+    "dead_modules",
+    "duplicate_constants",
+    "shadowed_constants",
+    "prose_ratio_max",
+    "private_attr_assertions",
+    "source_grep_assertions",
+)
+CAP_METRICS = (
+    "max_module_lines",
+    "max_func_statements",
+    "dead_constants",
+    "duplicate_functions",
 )
 # 기준선의 사본. 여기와 JSON이 함께 움직여야 통과한다 — 이중 잠금.
 RECORDED = {
@@ -35,6 +51,16 @@ RECORDED = {
     "max_func_statements": 152,
     "dead_constants": 0,
     "duplicate_functions": 0,
+    "max_composed_methods": 150,
+    "forwarder_ratio": 38.7,
+    "private_attr_cross_layer": 146,
+    "silent_pass_count": 493,
+    "dead_modules": 4,
+    "duplicate_constants": 2,
+    "shadowed_constants": 4,
+    "prose_ratio_max": 55.8,
+    "private_attr_assertions": 373,
+    "source_grep_assertions": 23,
 }
 
 
@@ -116,8 +142,8 @@ def test_duplicate_detection_ignores_short_and_different_bodies(tool):
     assert tool.duplicate_groups({pathlib.Path("synthetic.py"): tree}) == []
 
 
-def test_reporting_covers_every_metric(tool):
-    """지표가 늘었는데 위반 보고가 빠지면 조용히 통과한다 — 전건 확인."""
+def test_reporting_covers_every_cap_metric(tool):
+    """절대 상한 지표가 늘었는데 위반 보고가 빠지면 조용히 통과한다."""
     bad = {
         "max_module_lines": tool.MAX_MODULE_LINES + 1,
         "max_module": "x",
@@ -128,7 +154,84 @@ def test_reporting_covers_every_metric(tool):
         "duplicate_functions": 1,
         "duplicate_function_names": ["a == b"],
     }
-    assert len(tool.violations(bad)) == len(METRICS)
+    assert len(tool.violations(bad)) == len(CAP_METRICS)
+
+
+def test_measure_reports_every_ratchet_metric(current):
+    """래칫 키가 측정에서 빠지면 KeyError가 아니라 조용한 0이 될 수 있다."""
+    assert set(METRICS) <= set(current)
+
+
+def test_forwarder_predicate_only_counts_single_return_call(tool):
+    tree = ast.parse(
+        "class C:\n"
+        "    def a(self):\n"
+        "        return self.foo()\n"
+        "    def b(self):\n"
+        "        self.foo()\n"
+        "    def c(self):\n"
+        "        return self.foo\n"
+        "    def d(self):\n"
+        "        return 1\n"
+    )
+    methods = [n for n in tree.body[0].body if isinstance(n, ast.FunctionDef)]
+    assert [tool._is_forwarder(n) for n in methods] == [True, False, False, False]
+
+
+def test_duplicate_constants_same_package_different_values(tool):
+    trees = {
+        pathlib.Path("pkg/a.py"): ast.parse("X = 1\n"),
+        pathlib.Path("pkg/b.py"): ast.parse("X = 2\n"),
+        pathlib.Path("pkg/c.py"): ast.parse("Y = 1\n"),
+        pathlib.Path("pkg/d.py"): ast.parse("Y = 1\n"),
+        pathlib.Path("pkg/e.py"): ast.parse("Z = 1\nZ = 2\n"),
+    }
+    assert tool.duplicate_constants(trees) == ["pkg:X"]
+
+
+def test_shadowed_constants_requires_unreachable_first_value(tool):
+    trees = {
+        pathlib.Path("pkg/a.py"): ast.parse("X = 1\nX = 2\n"),
+        pathlib.Path("pkg/b.py"): ast.parse("Y = 1\nprint(Y)\nY = 2\n"),
+    }
+    assert tool.shadowed_constants(trees) == ["pkg/a.py:X"]
+
+
+def test_prose_ratio_counts_docstrings_and_full_line_comments(tool):
+    text = '"""doc\nline"""\n# comment\nx = 1\n\n'
+    assert tool.prose_ratio(text, ast.parse(text)) == pytest.approx(60.0)
+
+
+def test_silent_pass_counts_only_bare_pass_handlers(tool):
+    tree = ast.parse(
+        "try:\n    x()\n"
+        "except Exception:\n    pass\n"
+        "for _ in range(1):\n"
+        "    try:\n        x()\n"
+        "    except Exception:\n        continue\n"
+        "try:\n    x()\n"
+        "except Exception:\n    log()\n"
+    )
+    assert tool.silent_pass_count({pathlib.Path("x.py"): tree}) == 1
+
+
+def test_private_attr_assertions_counts_matches(tool):
+    text = "def test():\n    assert obj._a == other._b\n    assert obj.a == 1\n"
+    path = pathlib.Path("t.py")
+    assert tool.private_attr_assertions({path: ast.parse(text)}, {path: text}) == 2
+
+
+def test_source_grep_assertions_only_counts_source_reads(tool):
+    text = (
+        "from pathlib import Path\n"
+        "def test():\n"
+        "    src = Path('minint/x.py').read_text()\n"
+        "    assert 'foo' in src\n"
+        "    text = 'UI'\n"
+        "    assert 'foo' in text\n"
+    )
+    path = pathlib.Path("t.py")
+    assert tool.source_grep_assertions({path: ast.parse(text)}, {path: text}) == 1
 
 
 def test_test_only_contract_constants_are_not_dead(current):

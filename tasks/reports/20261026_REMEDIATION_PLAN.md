@@ -377,16 +377,20 @@ class InputView(Protocol):
 
 | 지표 | 정의 | 현재 | 목표 | 단계 |
 |---|---|---:|---:|---|
-| `max_composed_methods` | `MainWindow` MRO에서 `minint.*`가 정의한 호출 가능 멤버 수 | 154 | ≤80 | P2 |
-| `forwarder_ratio` | 본문이 단일 `return 호출`인 메서드 / 전체 | 37.7% | <10% | P2 |
-| `private_attr_cross_layer` | `control/`의 `win._x` 참조 수 | 200 | 0 | P2 |
-| `silent_pass_count` | 본문이 `pass`/`continue`뿐인 except 핸들러 | 491 | <50 | P3 |
-| `dead_modules` | 다른 모듈이 import하지 않는 모듈 | 5 | 0 | P1 |
-| `duplicate_constants` | 같은 이름·다른 리터럴·같은 패키지 | 2 | 0 | P1 |
+| `max_composed_methods` | `MainWindow` MRO에서 `minint.*`가 정의한 호출 가능 멤버 수 | 150 | ≤80 | P2 |
+| `forwarder_ratio` | 본문이 단일 `return 호출`인 메서드 / 전체 | 38.7% | <10% | P2 |
+| `private_attr_cross_layer` | `control/`의 `win._x` 참조 수 | 146 | 0 | P2 |
+| `silent_pass_count` | 본문이 `pass`뿐인 except 핸들러 | 493 | <50 | P3 |
+| `dead_modules` | 다른 모듈이 import하지 않는 모듈 | 4 | 0 | P1 |
+| `duplicate_constants` | 같은 이름·다른 값·같은 패키지의 다른 모듈 | 2 | 0 | P1 |
 | `shadowed_constants` | 같은 모듈에서 두 번 대입되어 첫 값이 도달 불가 | 4 | 0 | P1 |
-| `prose_ratio_max` | 파일별 (독스트링+주석)/코드 최대 | 50% | ≤25% | P5 |
-| `private_attr_assertions` | 테스트의 `assert ... ._x` 수 | 375 | <100 | P4 |
-| `source_grep_assertions` | 소스 문자열 포함 단언 수 | ~20 | 0 | P4 |
+| `prose_ratio_max` | 파일별 (독스트링+주석)/전체 줄 최대 | 55.8% | ≤25% | P5 |
+| `private_attr_assertions` | 테스트 `assert` 안의 비공개 속성 접근 수 | 373 | <100 | P4 |
+| `source_grep_assertions` | `src`/`source` 변수·`getsource` 기반 문자열 단언 수 | 23 | 0 | P4 |
+
+> 2026-10-26 D-2 이후 실측. 초안의 154/37.7/200/491/5/50/375/~20은
+> D-2 이전 근사치였다. `dead_modules`의 5번째(`core/media_library.py`)는
+> import는 되지만 읽히지 않는 write-only라 P1-13에서 별도로 삭제한다.
 
 **규칙**:
 
