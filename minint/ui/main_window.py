@@ -435,7 +435,7 @@ class MainWindow(
         self.action_bar.url_changed.connect(self.on_url_changed)
         self.action_bar.download_requested.connect(self._on_download_requested)
         self.action_bar.esc_requested.connect(self._esc_action)
-        self.action_bar.load_txt_requested.connect(self.pick_txt)
+        self.action_bar.load_txt_requested.connect(self.pick_txt_from_path)
         self.action_bar.txt_requested.connect(self.pick_txt)
         main_layout.addWidget(self.action_bar)
 

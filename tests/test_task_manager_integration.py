@@ -82,6 +82,40 @@ class TestActionBarToTaskManagerWiring:
             except OSError:
                 pass
 
+    def test_txt_drop_signal_loads_file_without_dialog(self, win, qapp) -> None:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".txt", delete=False) as f:
+            f.write("https://youtu.be/dropped_txt\n")
+            txt_path = f.name
+
+        try:
+            with patch(
+                "minint.ui.input_surface.QFileDialog.getOpenFileName",
+                return_value=("", ""),
+            ) as dialog:
+                win.action_bar.load_txt_requested.emit(txt_path)
+                qapp.processEvents()
+                dialog.assert_not_called()
+
+            urls = [t.url for t in win.task_manager.list_tasks()]
+            assert "https://youtu.be/dropped_txt" in urls
+        finally:
+            try:
+                os.remove(txt_path)
+            except OSError:
+                pass
+
+    def test_txt_button_signal_opens_dialog(self, win, qapp) -> None:
+        picked = os.path.join(tempfile.gettempdir(), "picked.txt")
+        with patch(
+            "minint.ui.input_surface.QFileDialog.getOpenFileName",
+            return_value=(picked, ""),
+        ) as dialog:
+            win.action_bar.txt_requested.emit()
+            qapp.processEvents()
+            dialog.assert_called_once()
+
+        assert win.action_bar.url_input.text() == os.path.normpath(picked)
+
     def test_analyze_success_syncs_metadata_and_transitions_to_ready(self, win, qapp) -> None:
         target_url = "https://youtu.be/analyzed_vid"
         win.enqueue_urls_to_task_manager([target_url])
