@@ -204,7 +204,34 @@ def _reap_one_main_window(win) -> None:
                 uw.wait(5000)
     except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
         pass
-    # 6. 버스 구독 해제 + 소멸 예약 — deleteLater만으로는 C++ 객체가 안 죽고
+    # 6. 재시도 타이머·다운로드 워커 회수 — 테스트가 남긴 0.2s 재시도가
+    # teardown 뒤 실제 네트워크 워커를 띄우는 것을 막는다. 재시도 대기를
+    # 먼저 내리고, 컨트롤러가 소유한 워커를 유한 대기로 중단한다.
+    try:
+        ticker = getattr(win, "_retry_ticker", None)
+        if ticker is not None:
+            ticker.stop()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        dc = getattr(win, "download_coord", None)
+        if dc is not None:
+            dc._cancel_retry_waits()
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        ctrl = getattr(win, "ctrl", None)
+        if ctrl is not None:
+            ctrl.shutdown(wait_ms=1000)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    try:
+        tm = getattr(win, "task_manager", None)
+        if tm is not None:
+            tm.shutdown(wait_ms=1000)
+    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
+        pass
+    # 7. 버스 구독 해제 + 소멸 예약 — deleteLater만으로는 C++ 객체가 안 죽고
     # (펌핑 필요) 버스에 죽은 창 핸들러가 잔류한다. 해제 메서드를 직접
     # 호출한다 (destroyed 시그널은 소멸이 실제로 일어날 때만 발화).
     try:
