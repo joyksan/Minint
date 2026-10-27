@@ -112,7 +112,7 @@ class AnalysisAuxMixin:
     def is_stale_analyze_signal(self) -> bool:
         """유령 분석 결과 판별 — 지운 뒤 "stream analyzed"가 한 번 더 뜨는 버그 차단."""
         win = self.win
-        if not win.ctrl.state.analyzing:
+        if not win.ctrl.analyzing:
             return True
         return not bool(win.action_bar.url_input.text().strip())
 

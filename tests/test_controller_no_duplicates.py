@@ -13,7 +13,9 @@ def test_cancel_signal_reaches_download_worker_live_state(tmp_path):
     ESC가 즉시 무반응이 된다(과거 사고: property가 매번 새 dict를 만들어
     ctx가 옛 스냅샷을 들고 취소 플래그를 못 봄). 전달 경로를 한 곳에서 고정한다.
     """
-    ctrl = MediaController(Mock())
+    from minint.control.state import AppState
+
+    ctrl = MediaController(Mock(), AppState())
     ctrl.begin_download()
 
     # spawn_worker는 반환값이 없다 — 워커는 ctrl.worker_dl로 접근한다.
@@ -37,31 +39,33 @@ def test_media_controller_lifecycle_state_transitions():
     """MediaController의 다운로드 및 취소/스킵 상태 머신 전이를 런타임에 검증."""
     view_mock = Mock()
     view_mock.extracted_data = {"info": "existing", "v_list": [1], "a_list": [2]}
-    ctrl = MediaController(view_mock)
+    from minint.control.state import AppState
+
+    ctrl = MediaController(view_mock, AppState())
 
     # 초기 상태
     assert ctrl.running is False
-    assert ctrl.state.canceled is False
-    assert ctrl.state.skip is False
+    assert ctrl.canceled is False
+    assert ctrl.skip is False
 
     # 1. begin_download
     ctrl.begin_download()
     assert ctrl.running is True
-    assert ctrl.state.canceled is False
-    assert ctrl.state.skip is False
+    assert ctrl.canceled is False
+    assert ctrl.skip is False
 
     # 2. request_cancel (running 상태일 때 canceled=True 전이 및 시그널 방출)
     canceled_spies = []
     ctrl.canceled_changed.connect(canceled_spies.append)
     ctrl.request_cancel()
-    assert ctrl.state.canceled is True
+    assert ctrl.canceled is True
     assert canceled_spies == [True]
 
     # 3. request_skip (running 상태일 때 skip=True 전이 및 시그널 방출)
     skip_spies = []
     ctrl.skip_changed.connect(skip_spies.append)
     ctrl.request_skip()
-    assert ctrl.state.skip is True
+    assert ctrl.skip is True
     assert skip_spies == [True]
 
     # 4. on_download_finished (종료 및 상태 리셋)
@@ -69,6 +73,6 @@ def test_media_controller_lifecycle_state_transitions():
     # View가 DownloadFinished 이벤트 수신 시 수행한다. Controller는 내부 상태만 리셋.
     ctrl.on_download_finished(success_count=1, fail_count=0)
     assert ctrl.running is False
-    assert ctrl.state.canceled is False
-    assert ctrl.state.skip is False
+    assert ctrl.canceled is False
+    assert ctrl.skip is False
     # view_mock.extracted_data는 Controller가 더 이상 건드리지 않음

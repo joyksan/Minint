@@ -175,15 +175,16 @@ def test_is_same_batch_paused_reuse():
 def test_request_pause_controller():
     """실행 중에만 set, IDLE에선 조용."""
     from minint.control.controller import MediaController
+    from minint.control.state import AppState
 
-    ctrl = MediaController(Mock())
+    ctrl = MediaController(Mock(), AppState())
     ctrl.request_pause()
-    assert ctrl.state.paused is False
+    assert ctrl.paused is False
     ctrl.begin_download()
     ctrl.request_pause()
-    assert ctrl.state.paused is True
+    assert ctrl.paused is True
     ctrl.end_download()
-    assert ctrl.state.paused is False
+    assert ctrl.paused is False
 
 
 def test_pause_sync_killchain():
@@ -193,8 +194,9 @@ def test_pause_sync_killchain():
     속도는 지우지 않는다 — 동결줄이 마지막 속도를 보여준다.
     """
     from minint.control.controller import MediaController
+    from minint.control.state import AppState
 
-    ctrl = MediaController(Mock())
+    ctrl = MediaController(Mock(), AppState())
     ctrl._set_running(True)
     fake_worker = SimpleNamespace(
         _live_state={"canceled": False, "skip": False, "paused": False})
@@ -245,7 +247,7 @@ def test_pause_download_freezes_slot(qapp):
 
     seen = []
     ctrl = SimpleNamespace(
-        running=True, state=SimpleNamespace(canceled=False),
+        running=True, canceled=False, paused=False,
         request_pause=Mock(), worker_dl=None,
     )
     fake = SimpleNamespace(

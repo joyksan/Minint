@@ -292,7 +292,7 @@ class TestAnalyzeErrorResetAndCookiePopup:
             _disarm_analysis_watchdog=lambda: None,
             ctrl=SimpleNamespace(_set_analyzing=lambda v: None,
                                  _set_picking=lambda v: None,
-                                 state=SimpleNamespace(analyzing=True)),
+                                 analyzing=True),
             action_bar=SimpleNamespace(
                 url_input=SimpleNamespace(text=lambda: "https://youtu.be/x")),
             stop_analysis_anim=lambda ok=True: None,

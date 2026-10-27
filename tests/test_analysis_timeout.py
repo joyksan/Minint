@@ -15,7 +15,6 @@
    비활성 감시는 폴링에서 만료를 재판정하지 않는다.
 
 """
-from dataclasses import replace
 from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, Signal
@@ -72,13 +71,12 @@ class _TimeoutFake:
         self.abandoned = 0
         self.logs = []
         self.ui_updates = 0
-        from minint.control.controller import SessionState
-        self._state = SessionState(analyzing=analyzing, picking=True)
+        self._state = SimpleNamespace(analyzing=analyzing, picking=True)
         ctrl = SimpleNamespace(
             analyzing=analyzing,
             abandon_analysis=self._abandon,
             state=self._state,
-            _set_picking=lambda v: setattr(self, '_state', replace(self._state, picking=v)),
+            _set_picking=lambda v: setattr(self._state, "picking", v),
         )
         self.ctrl = ctrl
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
@@ -87,7 +85,7 @@ class _TimeoutFake:
 
     def _abandon(self):
         self.abandoned += 1
-        self._state = replace(self._state, analyzing=False)
+        self._state.analyzing = False
 
     def _clear_pick_key_handler(self):
         main_module.MainWindow._clear_pick_key_handler(self)
@@ -132,7 +130,9 @@ def test_controller_forwards_worker_activity(monkeypatch):
     from minint.core import event_bus
 
     monkeypatch.setattr(controller_module, "AnalyzeWorker", _StubAnalyzer)
-    ctrl = MediaController(SimpleNamespace())
+    from minint.control.state import AppState
+
+    ctrl = MediaController(SimpleNamespace(), AppState())
     ctrl.spawn_analyzer("https://youtu.be/abcDEFghijk", {})
 
     assert ctrl.worker_analyze.started == 1
@@ -155,7 +155,9 @@ def test_abandon_analysis_disconnects_activity(monkeypatch):
     from minint.core import event_bus
 
     monkeypatch.setattr(controller_module, "AnalyzeWorker", _StubAnalyzer)
-    ctrl = MediaController(SimpleNamespace())
+    from minint.control.state import AppState
+
+    ctrl = MediaController(SimpleNamespace(), AppState())
     ctrl.spawn_analyzer("https://youtu.be/abcDEFghijk", {})
     worker = ctrl.worker_analyze
 
@@ -173,7 +175,7 @@ def test_abandon_analysis_disconnects_activity(monkeypatch):
 
     assert len(emitted) == 1, "유기 후 하트비트가 버스에 새 이벤트를 만들었다"
     assert ctrl.worker_analyze is None
-    assert ctrl.state.analyzing is False
+    assert ctrl.analyzing is False
     # 좀비 워커 패턴 제거: worker는 정상 종료됨
     assert not hasattr(ctrl, "_zombie_workers") or ctrl._zombie_workers == []
 
@@ -225,8 +227,12 @@ class _ArmFake:
         self.cfg = {}
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
         self.action_bar = SimpleNamespace(url_input=self.url_input)
-        self.ctrl = SimpleNamespace(spawn_analyzer=lambda *a, **k: self.spawns.append(a),
-                                    _set_picking=lambda v: None)
+        self.ctrl = SimpleNamespace(
+            spawn_analyzer=lambda *a, **k: self.spawns.append(a),
+            _set_picking=lambda v: None,
+            analyzing=True,
+        )
+        self.ctrl._set_analyzing = lambda v: setattr(self.ctrl, "analyzing", v)
         self.base_anim_url = ""
         self._pick_pending = False
         self._pick_targets = []
@@ -360,8 +366,7 @@ def test_guidance_errors_skip_card_and_popup():
         fake = _ArmFake()
         fake.url_input = _FakeInput(url)
         fake.action_bar = SimpleNamespace(url_input=fake.url_input)
-        fake.ctrl.state = SimpleNamespace(analyzing=True)
-        fake.ctrl._set_analyzing = lambda v: setattr(fake.ctrl.state, "analyzing", v)
+        fake.ctrl._set_analyzing(True)
         removed, cleared, appended = [], [], []
         f12 = []
         fake.console = SimpleNamespace(
@@ -419,17 +424,9 @@ class _EndFake:
     """분석 마감(성공/실패) 경로의 해제 계약 검증용 대역."""
 
     def __init__(self):
-        from dataclasses import replace
-
-        from minint.control.controller import SessionState
-        self._state = SessionState(analyzing=True)
-        ctrl = SimpleNamespace(
-            state=self._state,
-            running=False,
-            picking=False,
-            _set_analyzing=lambda v: setattr(self, '_state', replace(self._state, analyzing=v)),
-            _set_picking=lambda v: setattr(self, '_state', replace(self._state, picking=v)),
-        )
+        ctrl = SimpleNamespace(analyzing=True, running=False, picking=False)
+        ctrl._set_analyzing = lambda v: setattr(ctrl, "analyzing", v)
+        ctrl._set_picking = lambda v: setattr(ctrl, "picking", v)
         self.ctrl = ctrl
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
         self.extracted_data = {"info": None, "variants": []}
@@ -446,7 +443,7 @@ class _EndFake:
 
     def _is_stale_analyze_signal(self) -> bool:
         """유령 분석 결과 판별 — 지운 뒤 \"stream analyzed\"가 한 번 더 뜨는 버그 차단."""
-        if not self.ctrl.state.analyzing:
+        if not self.ctrl.analyzing:
             return True
         return not bool(self.url_input.text().strip())
 
@@ -629,14 +626,16 @@ def test_finished_does_not_close_analyzing():
     여기서 analyzing=False를 내리면 늦은 결과가 유령으로 폐기됐다
     ("analyzing..." 영구 정지). 상태는 결과 핸들러가 닫는다.
     """
-    ctrl = MediaController(SimpleNamespace())
+    from minint.control.state import AppState
+
+    ctrl = MediaController(SimpleNamespace(), AppState())
     ctrl._set_analyzing(True)
     ctrl.worker_analyze = SimpleNamespace()
 
     ctrl._on_analyzer_finished()
 
     assert ctrl.worker_analyze is None
-    assert ctrl.state.analyzing is True
+    assert ctrl.analyzing is True
 
 
 def test_late_bus_result_after_finished_is_processed(qapp):
@@ -666,7 +665,7 @@ def test_late_bus_result_after_finished_is_processed(qapp):
             # finished 선착 — 워커 참조 해제, analyzing은 유지돼야 한다.
             win.ctrl.worker_analyze = SimpleNamespace()
             win.ctrl._on_analyzer_finished()
-            assert win.ctrl.state.analyzing is True
+            assert win.ctrl.analyzing is True
 
             # 버스 결과 후착 (재생목록 payload — 마감은 F12 감사로만 간다).
             # [v4.0.0 카드 단일화] 구 2줄 분석 카드는 TUI에 찍지 않는다.
@@ -682,7 +681,7 @@ def test_late_bus_result_after_finished_is_processed(qapp):
                     "count": 3, "count_unit": "videos",
                     "v_list": [], "a_list": [],
                 }))
-                assert win.ctrl.state.analyzing is False
+                assert win.ctrl.analyzing is False
                 assert win.extracted_data.get("title") == "pl"
                 # 렌더는 비동기(raw 디스패처 + QueuedConnection) — F12 감사까지 폴링.
                 import time

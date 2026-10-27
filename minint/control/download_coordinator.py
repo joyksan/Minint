@@ -267,7 +267,7 @@ class DownloadCoordinator:
                         emit_card("finalize", batch_id=_b.batch_id)
         if not win.ctrl.running:
             return
-        if win.ctrl.state.canceled:
+        if win.ctrl.canceled:
             return
         win.ctrl.request_cancel()
         win._last_dl_aborted = True

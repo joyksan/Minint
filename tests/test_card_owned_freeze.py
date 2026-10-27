@@ -138,7 +138,7 @@ class TestRedundantAnalysisSkipped:
         _settle(qapp)
 
         assert called == []
-        assert win.ctrl.state.analyzing is False
+        assert win.ctrl.analyzing is False
 
 
 class TestRetryStaysOnCard:
@@ -253,7 +253,7 @@ class TestAbortUnstuck:
         win._on_card_action_requested("abort", t.task_id)
         qapp.processEvents()
         assert win.task_manager.get_task(t.task_id) is None
-        assert win.ctrl.state.analyzing is False
+        assert win.ctrl.analyzing is False
 
     def test_paused_abort_finalizes(self, win, qapp) -> None:
         t = DownloadTask(

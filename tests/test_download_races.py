@@ -41,7 +41,9 @@ def _ctrl(monkeypatch):
     from minint.control.controller import MediaController
 
     monkeypatch.setattr(ctrl_mod, "DownloadWorker", _FakeWorker)
-    return MediaController(Mock())
+    from minint.control.state import AppState
+
+    return MediaController(Mock(), AppState())
 
 
 def test_spawn_neutralizes_previous_worker(monkeypatch):

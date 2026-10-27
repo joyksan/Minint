@@ -2,10 +2,10 @@
 import os
 import threading
 import urllib.parse
-from dataclasses import dataclass, replace
 
 from PySide6.QtCore import QObject, Signal
 
+from minint.control.state import AppState
 from minint.core.url_normalizer import normalize_target_url
 from minint.foundation.site_detector import _DOMAIN_EXTRACTORS
 from minint.workers.analyzer import AnalyzeWorker
@@ -41,28 +41,17 @@ def _is_valid_url(url) -> bool:
     return any(host == d or host.endswith("." + d) for d in _KNOWN_DOMAINS)
 
 
-@dataclass(frozen=True)
-class SessionState:
-    """불변 세션 상태 — 스레드 간 안전한 전달을 위해 불변 객체로 관리."""
-    running: bool = False
-    canceled: bool = False
-    paused: bool = False
-    skip: bool = False
-    analyzing: bool = False
-    picking: bool = False  # 포맷 직접 고르기 대기 (UI pick 입력 수신 중)
-
-
 class MediaController(QObject):
     """다운로드 + 분석 세션의 상태 머신과 생명주기를 통치하는 완벽한 컨트롤러.
 
     계약:
-    *  SessionState 불변 객체로 상태 관리 — 스레드 간 공유 시 replace()로 새 인스턴스 생성
-    *  상태 전달은 세 경로다: ① 취소·스킵·일시중지는 시그널(canceled_changed/skip_changed/paused_changed) —
-    *     DownloadWorker 생성자에 **인자로 넘겨** 워커가 구독한다(ESC 무반응 사고의 수리).
-    *     인자 전달은 `.connect()` grep으로 안 잡히므로 살아있는 경로다.
-    *  ② 나머지 상태는 읽기 전용 프로퍼티로 조회한다(`state` 불변 객체).
-    *  워커 → UI 통보는 Qt 시그널(finished_all/result_ready/error_occurred)로만
-    *  분석 워커 종료 시 quit() + wait()로 정상 종료 보장 (좀비 패턴 제거) """
+    *  상태는 MainWindow가 소유한 AppState 하나다 — 컨트롤러는 주입받아 읽고 쓴다.
+    *  취소·스킵·일시중지는 시그널(canceled_changed/skip_changed/paused_changed)로
+    *  DownloadWorker에 **인자로** 전달한다(ESC 무반응 사고의 수리). `.connect()`
+    *  grep으로는 안 잡히는 살아있는 경로다.
+    *  워커 → UI 통보는 Qt 시그널(finished_all/result_ready/error_occurred)로만 한다.
+    *  분석 워커 종료 시 quit() + wait()로 정상 종료를 보장한다 (좀비 패턴 제거).
+    """
 
     # ── 분석 워커 결과 통보: EventBus 단일 경로 ──
     # [X-BUS-2] Qt 릴레이(analyze_result_ready/error_occurred/activity) 삭제.
@@ -77,10 +66,10 @@ class MediaController(QObject):
     skip_changed = Signal(bool)
     paused_changed = Signal(bool)
 
-    def __init__(self, view):
+    def __init__(self, view, state: AppState):
         super().__init__()
         self.view = view
-        self._state = SessionState()
+        self.state = state
         self.worker_dl: DownloadWorker | None = None
         self.worker_analyze: AnalyzeWorker | None = None
         # 유기 분석 워커 — finished 때 회수. terminate 금지 (좀비 패턴).
@@ -92,29 +81,36 @@ class MediaController(QObject):
 
     # ── 상태 읽기 전용 프로퍼티 ──
     @property
-    def state(self) -> SessionState:
-        return self._state
+    def running(self) -> bool:
+        return self.state.download.running
 
     @property
-    def running(self) -> bool:
-        return self._state.running
+    def canceled(self) -> bool:
+        return self.state.download.canceled
+
+    @property
+    def paused(self) -> bool:
+        return self.state.download.paused
+
+    @property
+    def skip(self) -> bool:
+        return self.state.download.skip
 
     @property
     def analyzing(self) -> bool:
-        return self._state.analyzing
+        return self.state.analysis.analyzing
 
     @property
     def picking(self) -> bool:
-        return self._state.picking
+        return self.state.analysis.pick_active
 
-    # ── 상태 변경 메서드 (불변 객체 교체 + 시그널 emit) ──
+    # ── 상태 변경 메서드 (시그널 emit) ──
     def _set_running(self, val: bool):
-        if self._state.running != val:
-            self._state = replace(self._state, running=val)
+        self.state.download.set_running(val)
 
     def _set_canceled(self, val: bool):
-        if self._state.canceled != val:
-            self._state = replace(self._state, canceled=val)
+        if self.state.download.canceled != val:
+            self.state.download.set_canceled(val)
             self.canceled_changed.emit(val)
         if val:
             # [cancel killchain] 시그널만으론 바쁜 워커에 안 닿는다 —
@@ -139,8 +135,8 @@ class MediaController(QObject):
                 pass
 
     def _set_paused(self, val: bool):
-        if self._state.paused != val:
-            self._state = replace(self._state, paused=val)
+        if self.state.download.paused != val:
+            self.state.download.set_paused(val)
             self.paused_changed.emit(val)
         if val:
             # [pause killchain] 취소와 같은 이유 — 시그널은 바쁜 워커에
@@ -156,18 +152,16 @@ class MediaController(QObject):
                 pass
 
     def _set_skip(self, val: bool):
-        if self._state.skip != val:
-            self._state = replace(self._state, skip=val)
+        if self.state.download.skip != val:
+            self.state.download.set_skip(val)
             self.skip_changed.emit(val)
 
     def _set_analyzing(self, val: bool):
-        if self._state.analyzing != val:
-            # [X-BUS-2 #10] 신호 없음 — 소비자가 읽기 전용 `state.analyzing`으로 본다.
-            self._state = replace(self._state, analyzing=val)
+        # [X-BUS-2 #10] 신호 없음 — 소비자가 읽기 전용 `ctrl.analyzing`으로 본다.
+        self.state.analysis.set_analyzing(val)
 
     def _set_picking(self, val: bool):
-        if self._state.picking != val:
-            self._state = replace(self._state, picking=val)
+        self.state.analysis.set_picking(val)
 
     # ── 분석 워커 생명주기 ──
     @staticmethod

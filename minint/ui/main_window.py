@@ -92,17 +92,26 @@ CONFIG_DIR = config.CONFIG_DIR
 CONFIG_FILE = config.CONFIG_FILE
 ICON_PATH = config.ICON_PATH
 
-# P2-3 이행용 — 창 속성 이름을 AnalysisState 필드로 연결한다.
-# 실제 소유자는 state.analysis이며, 이 표는 P6-1에서 삭제한다.
-_ANALYSIS_STATE_FIELDS = {
-    "extracted_data": "extracted",
-    "_analysis_seq": "seq",
-    "_extracted_seq": "extracted_seq",
-    "_analysis_failed": "failed",
-    "_analysis_started_at": "started_at",
-    "_analysis_tick_nm": "tick_nm",
-    "_pick_pending": "pick_requested",
-    "_pick_targets": "pick_targets",
+# P2-3/P2-4 이행용 — 창 속성 이름을 AppState 도메인 필드로 연결한다.
+# 실제 소유자는 state이며, 이 표는 P6-1에서 삭제한다.
+_STATE_FIELDS = {
+    "extracted_data": ("analysis", "extracted"),
+    "_analysis_seq": ("analysis", "seq"),
+    "_extracted_seq": ("analysis", "extracted_seq"),
+    "_analysis_failed": ("analysis", "failed"),
+    "_analysis_started_at": ("analysis", "started_at"),
+    "_analysis_tick_nm": ("analysis", "tick_nm"),
+    "_pick_pending": ("analysis", "pick_requested"),
+    "_pick_targets": ("analysis", "pick_targets"),
+    "_live_session_stats": ("download", "live_stats"),
+    "_last_dl_key": ("download", "last_key"),
+    "_last_dl_seq": ("download", "last_seq"),
+    "_last_dl_aborted": ("download", "last_aborted"),
+    "_last_dl_paused": ("download", "last_paused"),
+    "_last_dl_failed": ("download", "last_failed"),
+    "_dl_epoch": ("download", "epoch"),
+    "_dl_epoch_used": ("download", "epoch_used"),
+    "_pending_download": ("download", "pending"),
 }
 
 
@@ -129,23 +138,7 @@ class MainWindow(
 
         # 상태 컨테이너가 세션 상태의 단일 소유자다. 컨트롤러는 상태/워커만 갖는다.
         self.state = AppState()
-        self.ctrl = MediaController(self)
-        self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
-        self._last_dl_key = None
-        self._last_dl_seq = None
-        self._last_dl_aborted = False
-        # [일시중지-재개] pause로 끝난 배치는 닫지 않는다 — 같은 URL Start가
-        # 같은 슬롯을 이어받는다 (중단점 계속). finish에서 지우지 않는다
-        # (abort/failed와 달리 재개가 기본값). 다음 Start·_close_dl_batch 정리.
-        self._last_dl_paused = False
-        # [실패-열림] 전패로 끝난 배치는 닫지 않는다 — 같은 URL Start가
-        # 같은 슬롯에 재시도한다 (4줄 유지). 성공·스킵·부분실패는 닫힘.
-        self._last_dl_failed = False
-        self._dl_epoch = 0
-        # [슬롯 세대 사용 여부] 첫 배치만 0세대(기본 ID) — 이후 새 배치는
-        # 항상 +1. key/seq None 판정으로 첫 배치를 가리면 _close_dl_batch
-        # (key/seq 초기화) 뒤 배치가 0세대로 되돌아 옛 블록을 덮는다.
-        self._dl_epoch_used = False
+        self.ctrl = MediaController(self, self.state)
 
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
@@ -233,7 +226,6 @@ class MainWindow(
 
         # POTManager가 서버 수명주기를 담당
         self._startup_completed = False
-        self._pending_download = None
 
         # [워치독] 단일 진실 시간(monotonic) 기반 워치독 인스턴스들.
         # 기동 폴백은 워치독으로 감시하지 않는다 — 만료의 단일 기준은 아래 _fallback_timer.
@@ -814,17 +806,17 @@ class MainWindow(
             self._ensure_gate_state().analysis_watchdog.heartbeat()
 
 
-def _analysis_property(field: str) -> property:
-    """기존 창 속성 이름을 AnalysisState 필드로 위임하는 임시 property."""
+def _state_property(domain: str, field: str) -> property:
+    """기존 창 속성 이름을 AppState 도메인 필드로 위임하는 임시 property."""
 
     def getter(self):
-        return getattr(self.state.analysis, field)
+        return getattr(getattr(self.state, domain), field)
 
     def setter(self, value) -> None:
-        setattr(self.state.analysis, field, value)
+        setattr(getattr(self.state, domain), field, value)
 
     return property(getter, setter)
 
 
-for _name, _field in _ANALYSIS_STATE_FIELDS.items():
-    setattr(MainWindow, _name, _analysis_property(_field))
+for _name, (_domain, _field) in _STATE_FIELDS.items():
+    setattr(MainWindow, _name, _state_property(_domain, _field))

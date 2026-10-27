@@ -72,13 +72,14 @@ def test_main_pot_reaper_import_path():
     assert callable(svc.ensure_pot_server_terminated)
 
 
-def test_sessionstate_snapshot_absorbed(qapp):
-    """[C-3] SessionState 입력도 인덱싱 크래시 없이 live dict로 흡수."""
-    from minint.control.controller import SessionState
+def test_state_snapshot_absorbed(qapp):
+    """[C-3] 속성 스냅샷 입력도 인덱싱 크래시 없이 live dict로 흡수."""
+    from types import SimpleNamespace
+
     from minint.workers.downloader import DownloadWorker
 
     w = DownloadWorker(targets=[], cfg={},
-                       state_dict=SessionState(canceled=True, skip=True))
+                       state_dict=SimpleNamespace(canceled=True, skip=True))
     assert w.state["canceled"] is True
     assert w.state.get("skip") is True
     assert w.state.get("paused") is False

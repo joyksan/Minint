@@ -160,7 +160,9 @@ class _DlFake:
 
         self._pick_ctrl = PickController(self)
         self.download_coord = DownloadCoordinator(self)
-        self.ctrl = MediaController(self)
+        from minint.control.state import AppState
+
+        self.ctrl = MediaController(self, AppState())
         self._startup_completed = True
         self._pot_manager = SimpleNamespace(
             is_busy=lambda: True,

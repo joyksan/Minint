@@ -100,9 +100,9 @@ def test_abort_logs_once_on_repeat_press():
     state = {"canceled": False}
     fake_ctrl = SimpleNamespace(
         running=True,
-        state=SimpleNamespace(canceled=False),
+        canceled=False,
         request_cancel=lambda: state.update(canceled=True) or setattr(
-            fake_ctrl.state, "canceled", True
+            fake_ctrl, "canceled", True
         ),
     )
     fake = SimpleNamespace(
@@ -285,8 +285,9 @@ def test_cancel_sync_killchain():
     import pytest
 
     from minint.control.controller import MediaController
+    from minint.control.state import AppState
 
-    ctrl = MediaController(Mock())
+    ctrl = MediaController(Mock(), AppState())
     ctrl._set_running(True)
     fake_ctx = SimpleNamespace(_last_speed="2.78 MB/s")
     fake_worker = SimpleNamespace(

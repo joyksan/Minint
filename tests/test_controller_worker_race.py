@@ -13,7 +13,9 @@ def qapp():
 
 
 def _ctrl(qapp):
-    return MediaController(view=None)
+    from minint.control.state import AppState
+
+    return MediaController(view=None, state=AppState())
 
 
 def test_finished_slot_keeps_newer_worker(qapp, monkeypatch) -> None:

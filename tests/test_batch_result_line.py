@@ -461,7 +461,7 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
 
     seen = []
     ctrl = SimpleNamespace(
-        running=True, state=SimpleNamespace(canceled=False),
+        running=True, canceled=False,
         request_cancel=Mock(), worker_dl=None,
     )
     fake = SimpleNamespace(

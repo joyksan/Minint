@@ -17,7 +17,7 @@ import pytest
 
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
-from minint.control.state import ProvisioningState
+from minint.control.state import AppState, ProvisioningState
 from minint.media.variant import variants_from_lists
 
 
@@ -61,7 +61,7 @@ class _FakeMain:
         from minint.ui.pick_controller import PickController
 
         self._pick_ctrl = PickController(self)
-        self.ctrl = MediaController(self)
+        self.ctrl = MediaController(self, AppState())
         from minint.control.download_coordinator import DownloadCoordinator
 
         self.download_coord = DownloadCoordinator(self)
@@ -227,7 +227,7 @@ def test_analyzing_cleared_on_success_unlocks_enter():
 
     m.on_analyze_success(_public_data())
 
-    assert m.ctrl.state.analyzing is False
+    assert m.ctrl.analyzing is False
     assert m.get_current_app_state() == "IDLE"
     # ENTER (toggle_download) — ANALYZING에 갇히면 started가 비어 있다.
     m.toggle_download()
@@ -241,7 +241,7 @@ def test_analyzing_cleared_on_error():
 
     m.on_analyze_error("minint.core.media info fail")
 
-    assert m.ctrl.state.analyzing is False
+    assert m.ctrl.analyzing is False
     assert m.get_current_app_state() == "IDLE"
 
 
@@ -284,8 +284,8 @@ def test_pick_flow_not_shadowed_by_analyzing():
 
     m.on_analyze_success(_pick_data())
 
-    assert m.ctrl.state.analyzing is False
-    assert m.ctrl.state.picking is True
+    assert m.ctrl.analyzing is False
+    assert m.ctrl.picking is True
     assert m.get_current_app_state() == "PICKING"
 
 
@@ -330,7 +330,7 @@ def test_on_url_changed_clear_uses_controller_abandon():
 
     assert m.console.cleared == 1
     assert m.ctrl.worker_analyze is None
-    assert m.ctrl.state.analyzing is False
+    assert m.ctrl.analyzing is False
     assert m.extracted_data["info"] is None
     assert m._analysis_watchdog_active is False
 
@@ -489,8 +489,8 @@ def test_terminate_abandons_without_wait_or_terminate():
     from minint.control.controller import MediaController
 
     ctrl = MediaController.__new__(MediaController)
-    ctrl._state = SimpleNamespace(analyzing=True)
-    ctrl._set_analyzing = lambda v: setattr(ctrl._state, "analyzing", v)
+    ctrl.state = AppState()
+    ctrl.state.analysis.analyzing = True
     ctrl._zombie_analyzers = []
     import threading as _th
 
@@ -519,7 +519,7 @@ def test_zombie_finish_does_not_clear_new_worker():
     from minint.control.controller import MediaController
 
     ctrl = MediaController.__new__(MediaController)
-    ctrl._state = SimpleNamespace(analyzing=False)
+    ctrl.state = AppState()
     zombie, current = SimpleNamespace(), SimpleNamespace()
     ctrl._zombie_analyzers = [zombie]
     import threading as _th

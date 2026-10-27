@@ -53,27 +53,14 @@ class PotRetry:
         return url
 
 
-@dataclass(slots=True)
-class LiveStats:
-    """라이브 세션 누적 카운터."""
-
-    partial_saved: int = 0
-    fail: int = 0
-    success: int = 0
-
-
-@dataclass(slots=True)
-class PendingDownload:
-    """POT 준비를 기다리는 보류 다운로드."""
-
-    targets: list = field(default_factory=list)
-    video_id: str = "auto"
-    audio_id: str = "auto"
-
-
 def _empty_extracted() -> dict:
     """분석 전/실패 시의 빈 결과 — 기존 dict 계약을 그대로 유지한다."""
     return {"info": None, "variants": []}
+
+
+def _empty_live_stats() -> dict:
+    """라이브 세션 누적 카운터 — 파이프라인이 dict로 직접 갱신한다."""
+    return {"partial_saved": 0, "fail": 0, "success": 0}
 
 
 @dataclass(slots=True)
@@ -87,12 +74,30 @@ class DownloadState:
     last_key: tuple[str, ...] | None = None
     last_seq: tuple[int, int] | None = None
     last_aborted: bool = False
+    # [일시중지-재개] pause로 끝난 배치는 닫지 않는다 — 같은 URL Start가
+    # 같은 슬롯을 이어받는다. abort/failed와 달리 재개가 기본값이다.
     last_paused: bool = False
+    # [실패-열림] 전패로 끝난 배치는 닫지 않는다 — 같은 URL Start가 같은
+    # 슬롯에 재시도한다. 성공·스킵·부분실패는 닫힘.
     last_failed: bool = False
     epoch: int = 0
+    # [슬롯 세대 사용 여부] 첫 배치만 0세대 — 이후 새 배치는 항상 +1.
+    # key/seq None 판정으로 첫 배치를 가리면 close 뒤 0세대로 되돌아간다.
     epoch_used: bool = False
-    pending: PendingDownload | None = None
-    live_stats: LiveStats = field(default_factory=LiveStats)
+    pending: tuple | None = None
+    live_stats: dict = field(default_factory=_empty_live_stats)
+
+    def set_running(self, value: bool) -> None:
+        self.running = value
+
+    def set_canceled(self, value: bool) -> None:
+        self.canceled = value
+
+    def set_paused(self, value: bool) -> None:
+        self.paused = value
+
+    def set_skip(self, value: bool) -> None:
+        self.skip = value
 
 
 @dataclass(slots=True)
@@ -109,6 +114,12 @@ class AnalysisState:
     pick_targets: list = field(default_factory=list)
     started_at: float | None = None
     tick_nm: tuple | None = None
+
+    def set_analyzing(self, value: bool) -> None:
+        self.analyzing = value
+
+    def set_picking(self, value: bool) -> None:
+        self.pick_active = value
 
 
 @dataclass(slots=True)

@@ -141,3 +141,25 @@ def test_window_analysis_fields_delegate_to_state(qapp):
         win.hide()
         win.deleteLater()
         qapp.processEvents()
+
+def test_window_download_fields_delegate_to_state(qapp):
+    """P2-4 — 실제 창의 다운로드 필드는 state.download 하나를 가리킨다."""
+    from tests.harness import make_window
+
+    win = make_window()
+    try:
+        win._last_dl_key = ("https://example.test",)
+        win._dl_epoch = 3
+        win._pending_download = (["https://example.test"], "auto", "auto")
+        win._live_session_stats["fail"] = 2
+
+        assert win.state.download.last_key == ("https://example.test",)
+        assert win.state.download.epoch == 3
+        assert win.state.download.pending == (
+            ["https://example.test"], "auto", "auto")
+        assert win.state.download.live_stats["fail"] == 2
+    finally:
+        win._on_destroyed_unsubscribe()
+        win.hide()
+        win.deleteLater()
+        qapp.processEvents()

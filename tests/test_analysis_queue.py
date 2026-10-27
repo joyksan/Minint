@@ -131,7 +131,7 @@ def test_new_analysis_cuts_running_batch(qapp):
                 QTest.qWait(300)
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(300)
-            assert win.ctrl.state.canceled is True, "도는 배치 미절단"
+            assert win.ctrl.canceled is True, "도는 배치 미절단"
             seps = [r for r in win.console.rows()
                     if r.sep]
             assert seps, "새 큐 구분자 없음"
