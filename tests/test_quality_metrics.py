@@ -56,7 +56,7 @@ RECORDED = {
     "private_attr_cross_layer": 146,
     "silent_pass_count": 483,
     "dead_modules": 0,
-    "duplicate_constants": 1,
+    "duplicate_constants": 0,
     "shadowed_constants": 0,
     "prose_ratio_max": 55.8,
     "private_attr_assertions": 372,

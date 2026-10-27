@@ -26,7 +26,7 @@ def _make_ctx():
         url="https://youtu.be/xhDSaqgNtVQ",
         title="t",
         kind=ContentKind.VOD,
-        capability=StreamCapability(has_video=True, has_audio=True),
+        capability=StreamCapability(),
         platform_tag="youtube",
     )
     ctx.failed_targets = []

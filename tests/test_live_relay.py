@@ -37,7 +37,7 @@ def test_relay_emits_pulse_ticks_and_file(monkeypatch, tmp_path):
     """가짜 릴레이 — 바운스 틱 발행 + 파일 기록 무결성."""
     import minint.pipeline.live_recorder_handler as lr
 
-    monkeypatch.setattr(lr, "_TICK_INTERVAL", 0.05)
+    monkeypatch.setattr(lr, "_LIVE_TICK_INTERVAL", 0.05)
     # 테스트 환경에 ffmpeg 없음 — 리먹스 성공으로 간주 (릴레이 본질과 무관).
     monkeypatch.setattr(lr, "_remux_live_output", lambda ctx, p: p)
     seen = []
@@ -59,7 +59,7 @@ def test_cancel_kills_relay_process(monkeypatch, tmp_path):
     """취소 — 루프 탈출 + 프로세스 사망 + ABORT (좀비 금지)."""
     import minint.pipeline.live_recorder_handler as lr
 
-    monkeypatch.setattr(lr, "_TICK_INTERVAL", 0.05)
+    monkeypatch.setattr(lr, "_LIVE_TICK_INTERVAL", 0.05)
     seen = []
     monkeypatch.setattr(
         lr.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))

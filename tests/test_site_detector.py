@@ -119,8 +119,8 @@ class TestPlatformExtractorKeySSOT:
         # 미등록 URL은 generic (VOD 시도)
         assert _resolve("https://unknown.example.com/v", None).key == "generic"
 
-    def test_no_audio_flag_for_music_youtube(self):
-        """[BUG-21] music.youtube.com에 '오디오 전용' 플래그가 없다.
+    def test_music_youtube_not_misclassified_as_audio_only(self):
+        """[BUG-21] music.youtube.com을 오디오 전용으로 단정하지 않는다.
 
         [실측 2026-09-28, yt-dlp --dump-single-json]
           https://music.youtube.com/watch?v=dQw4w9WgXcQ
@@ -130,9 +130,10 @@ class TestPlatformExtractorKeySSOT:
               extractor_key='Youtube'  media_type='video'  formats=49
               vcodec=['av01.0.12M.08','vp09.00.10.08']   ← 완전히 동일
 
-        yt-dlp는 "음악 전용" 정보를 주지 않는다. URL로 has_video=False 를
+        yt-dlp는 "음악 전용" 정보를 주지 않는다. URL만으로 오디오 전용이라
         선언하면 없는 정보를 지어내는 것이다. 포맷 실사가 정답을 계산한다.
         """
+        from minint.pipeline.classifier_service import ContentKind
         from minint.pipeline.classifier_service import ItemClassifier as IC
 
         music_info = {
@@ -142,11 +143,8 @@ class TestPlatformExtractorKeySSOT:
             "formats": [],
         }
         t = IC.classify("https://music.youtube.com/watch?v=dQw4w9WgXcQ", music_info)
-        # None = 모름(거짓말하지 않음). False가 아니어야 한다.
-        assert t.capability.has_video is None, (
-            f"URL에서 오디오 전용이라 단정했다: has_video={t.capability.has_video}"
-        )
-        assert t.capability.has_audio is None
+        assert t.kind is ContentKind.VOD
+        assert t.downloadable is True
 
     def test_extractor_key_overrides_domain_for_platform(self):
         """[BUG-22] 플랫폼 판정은 extractor_key가 도메인 문자열보다 우선한다."""

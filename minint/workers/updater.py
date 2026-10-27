@@ -302,7 +302,7 @@ class UpdateWorker(QThread):
     def _do_upgrade(self):
         import asyncio
 
-        from minint.infra.provisioning import ProvisioningManager
+        from minint.infra.provisioning.installer import ProvisioningManager
         from minint.infra.provisioning.lock import ProvisioningBusy
         from minint.infra.provisioning.models import ComponentUpdateResult
 

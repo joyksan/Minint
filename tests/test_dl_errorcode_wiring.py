@@ -208,12 +208,18 @@ class TestRetryableUsesCodes:
 
         assert _is_retryable_bot_error(Exception("random glitch")) is False
 
-def test_watchdog_heartbeat_intervals_match():
-    """하트비트 간격 2벌 값 동일 (X-ERR) — error와 live_recorder가 같은 5.0초를 쓴다."""
+def test_watchdog_heartbeat_interval_single_source():
+    """하트비트 간격은 config 한 곳에서만 정의된다."""
+    from minint.foundation.config import WATCHDOG_HEARTBEAT_INTERVAL
     from minint.pipeline import live_recorder_handler
-    from minint.pipeline.target_downloader import error as td_error
+    from minint.sites import chzzk_downloader
 
-    assert live_recorder_handler._WATCHDOG_HEARTBEAT_INTERVAL == td_error._WATCHDOG_HEARTBEAT_INTERVAL == 5.0
+    assert (
+        live_recorder_handler._WATCHDOG_HEARTBEAT_INTERVAL
+        == chzzk_downloader._WATCHDOG_HEARTBEAT_INTERVAL
+        == WATCHDOG_HEARTBEAT_INTERVAL
+        == 5.0
+    )
 
 
 def test_no_tagless_raw_calls():

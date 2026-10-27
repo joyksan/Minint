@@ -5,11 +5,13 @@ import time
 import urllib.request
 from contextlib import suppress
 
+from minint.foundation.config import (
+    WATCHDOG_HEARTBEAT_INTERVAL as _WATCHDOG_HEARTBEAT_INTERVAL,
+)
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
 from minint.foundation.speed_window import format_speed
 from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
-from minint.pipeline.target_downloader import error as td_error
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
 from minint.pipeline.target_downloader.naming import (
     contain_in_dir,
@@ -152,7 +154,7 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
 
                     # [결함 5 수리] 워치독 하트비트 5초 주기 — 다중 워치독 속성 순회
                     now = time.monotonic()
-                    if now - last_heartbeat >= td_error._WATCHDOG_HEARTBEAT_INTERVAL:
+                    if now - last_heartbeat >= _WATCHDOG_HEARTBEAT_INTERVAL:
                         last_heartbeat = now
                         for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
                             wd = getattr(ctx, attr, None)

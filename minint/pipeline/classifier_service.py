@@ -2,8 +2,8 @@
 
 [원칙]
 - I/O 및 UI 설정(cfg) 오염 0건: 디스크나 전역 상태를 절대 건드리지 않는 순수 도메인 로직.
-- 정직한 TriState 삼치 논리: 포맷 미확정(extract_flat) 상태를 함부로 True/False로 날조하지 않는다.
-- None-Safety 보장: 하류 파이프라인이 None을 False로 오판해 스트림을 강등시키지 않도록 명시적 질의 메서드 제공.
+- 포맷 미확정(extract_flat) 상태를 함부로 오디오 전용으로 날조하지 않는다.
+- None-Safety 보장: 하류 파이프라인이 미확정 정보를 False로 오판하지 않게 한다.
 """
 from __future__ import annotations
 
@@ -25,17 +25,8 @@ class ContentKind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class StreamCapability:
-    """True / False / None(미확정) 삼치 논리를 엄격히 캡슐화한 스트림 역량 모델."""
-    has_video: bool | None
-    has_audio: bool | None
+    """다운로드 전 인증/쿠키 요구사항."""
     requires_auth: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class CookiePolicyContext:
-    """SRP 준수를 위한 인증/쿠키 요구사항 정책 명세 (I/O 없음)."""
-    needs_cookie: bool
-    reason: str = ""
 
 
 @dataclass(slots=True)
@@ -100,21 +91,6 @@ class ItemClassifier:
         from minint.foundation.site_detector import resolve_live_state
 
         return resolve_live_state(info)
-
-    @classmethod
-    def classify_entry_kind(cls, entry: Mapping[str, Any] | None) -> str:
-        """플랫 항목 종류 — "video" | "shorts" | "Playlist" (ENTRY 선택 목록용).
-
-        YoutubeTab이면 Playlist, 나머지는 video. 개별 URL로 쇼츠를
-        추측하지 않는다 — /shorts/ 경로에 장편 VOD가 있을 수 있다(BUG-18).
-        쇼츠 표기는 탭 소속에서만 온다(`apply_tab_kind`).
-        [T-24] 신규는 `normalize_container`를 쓸 것 — clip 포함 통합본.
-        """
-        if not entry:
-            return "video"
-        if str(entry.get("ie_key") or "") == "YoutubeTab":
-            return "Playlist"
-        return "video"
 
     @classmethod
     def normalize_container(cls, url: str | None,
@@ -218,22 +194,6 @@ class ItemClassifier:
         return "video"
 
     @classmethod
-    def evaluate_cookie_policy(
-        cls, info: Mapping[str, Any] | None = None
-    ) -> CookiePolicyContext:
-        """메타데이터 기반 인증 필요성 순수 판정."""
-        if not info:
-            return CookiePolicyContext(needs_cookie=False)
-        age_limit = int(info.get("age_limit") or 0)
-        availability = str(info.get("availability") or "").lower()
-
-        if age_limit > 0:
-            return CookiePolicyContext(needs_cookie=True, reason="age_limit")
-        if availability in cls._POT_AVAIL_GATED:
-            return CookiePolicyContext(needs_cookie=True, reason=availability)
-        return CookiePolicyContext(needs_cookie=False)
-
-    @classmethod
     def classify(
         cls, url: str, raw_info: Mapping[str, Any] | None = None
     ) -> ClassifiedTarget:
@@ -287,9 +247,11 @@ class ItemClassifier:
         # 플래그를 덮어썼다 → 종료된 방송이 라이브로 오인됐다(실측).
         live_state = cls.resolve_live_state(info)
         is_live = live_state == "live"
-        cookie_policy = cls.evaluate_cookie_policy(info)
+        age_limit = int(info.get("age_limit") or 0)
+        availability = str(info.get("availability") or "").lower()
+        needs_cookie = age_limit > 0 or availability in cls._POT_AVAIL_GATED
         # [핵심 변경] needs_pot는 age_limit>0(성인인증)만 — 멤버십은 Layer 1/2에서 해결
-        needs_pot = is_yt and (info.get("age_limit", 0) > 0)
+        needs_pot = is_yt and age_limit > 0
 
         # 2. 치지직 분기 — URL 정규식은 clip 판별에만 쓴다
         if is_chzzk:
@@ -337,39 +299,39 @@ class ItemClassifier:
             if info.get("clip_id"):
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.CLIP,
-                    capability=StreamCapability(has_video=True, has_audio=True),
+                    capability=StreamCapability(),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
             if extractor_key.startswith("chzzklive"):
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.LIVE,
-                    capability=StreamCapability(has_video=True, has_audio=True),
+                    capability=StreamCapability(),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
             if extractor_key.startswith("chzzkvideo"):
                 # VOD — was_live가 있어도 VOD다
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.VOD,
-                    capability=StreamCapability(has_video=True, has_audio=True),
+                    capability=StreamCapability(),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
             # [플래그 폴백] extractor_key가 없을 때(커스텀 API 응답)
             if info.get("live_status") or is_live:
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.LIVE,
-                    capability=StreamCapability(has_video=True, has_audio=True),
+                    capability=StreamCapability(),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
             # [clip 폴백] API 호출 전(플래그 없음)에는 경로로 판별한다.
             if "/clips/" in u or "/clip/" in u:
                 return ClassifiedTarget(
                     url=url, title=title, kind=ContentKind.CLIP,
-                    capability=StreamCapability(has_video=True, has_audio=True),
+                    capability=StreamCapability(),
                     platform_tag=platform, needs_pot=False, metadata=info,
                 )
             return ClassifiedTarget(
                 url=url, title=title, kind=ContentKind.VOD,
-                capability=StreamCapability(has_video=True, has_audio=True),
+                capability=StreamCapability(),
                 platform_tag=platform, needs_pot=False, metadata=info,
             )
 
@@ -387,7 +349,7 @@ class ItemClassifier:
         if is_yt and is_live:
             return ClassifiedTarget(
                 url=url, title=title, kind=ContentKind.LIVE,
-                capability=StreamCapability(has_video=True, has_audio=True, requires_auth=cookie_policy.needs_cookie),
+                capability=StreamCapability(requires_auth=needs_cookie),
                 platform_tag=platform, needs_pot=needs_pot, metadata=info,
             )
 
@@ -420,16 +382,13 @@ class ItemClassifier:
                 url=url,
                 title=title,
                 kind=ContentKind.PLAYLIST,
-                capability=StreamCapability(
-                    has_video=None, has_audio=None,
-                    requires_auth=cookie_policy.needs_cookie,
-                ),
+                capability=StreamCapability(requires_auth=needs_cookie),
                 platform_tag=platform,
                 needs_pot=needs_pot,
                 metadata=meta,
             )
 
-        # 4. 평탄화(Flat) 단계: 거짓말하지 않는 TriState 적용
+        # 4. 평탄화(Flat) 단계: 미확정 포맷을 오디오 전용으로 날조하지 않는다
         formats = info.get("formats")
         if info.get("_type") == "url" or not formats:
             # [v3.13.0 BUG-21] "music.youtube.com" → 오디오 전용 추측을 제거한다.
@@ -444,18 +403,14 @@ class ItemClassifier:
             #
             # 두 URL의 플래그가 완전히 같다. music.youtube.com은 영상·오디오가
             # 모두 있는 일반 VOD이며 yt-dlp는 "음악 전용"이라는 정보를 **주지
-            # 않는다**. 즉 URL로 has_video=False 를 선언하는 것은 없는 정보를
+            # 않는다**. 즉 URL로 오디오 전용을 선언하는 것은 없는 정보를
             # 지어내는 것이었다. 아래 5단계의 포맷 실사(vcodec/acodec)가 정답을
             # 스스로 계산한다.
             return ClassifiedTarget(
                 url=url,
                 title=title,
                 kind=ContentKind.VOD,
-                capability=StreamCapability(
-                    has_video=None,
-                    has_audio=None,
-                    requires_auth=cookie_policy.needs_cookie,
-                ),
+                capability=StreamCapability(requires_auth=needs_cookie),
                 platform_tag=platform,
                 needs_pot=needs_pot,
                 metadata=info,
@@ -469,7 +424,7 @@ class ItemClassifier:
         if not has_v and not has_a:
             return ClassifiedTarget(
                 url=url, title=title, kind=ContentKind.UNKNOWN,
-                capability=StreamCapability(has_video=False, has_audio=False),
+                capability=StreamCapability(),
                 platform_tag=platform, downloadable=False,
                 skip_reason="image-only", metadata=info,
             )
@@ -478,11 +433,7 @@ class ItemClassifier:
             url=url,
             title=title,
             kind=ContentKind.VOD,
-            capability=StreamCapability(
-                has_video=has_v,
-                has_audio=has_a,
-                requires_auth=cookie_policy.needs_cookie,
-            ),
+            capability=StreamCapability(requires_auth=needs_cookie),
             platform_tag=platform,
             needs_pot=needs_pot,
             metadata=info,

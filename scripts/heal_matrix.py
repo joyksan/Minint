@@ -1296,7 +1296,7 @@ def run_case(name: str, mode: str = "delete", ceiling: int = 180,
     # ── 자가치유 실행 (신호 대기) ───────────────────────────────
     l3_progress_header(done, total, STAGE_HEAL, f"{name}/{mode}")
     log(f"\n[자가치유] ensure_all(stale_only=True) 실행 — 상한 {ceiling}초")
-    from minint.infra.provisioning import ProvisioningManager
+    from minint.infra.provisioning.installer import ProvisioningManager
 
     captured: list[str] = []
     mgr = ProvisioningManager(log_func=lambda evt, **kw: captured.append(

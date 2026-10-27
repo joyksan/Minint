@@ -285,7 +285,7 @@ class TestDispatchFailedTargets:
             "minint.sites.youtube.YoutubeHandler.download", _boom)
         item = ClassifiedTarget(
             url="https://youtu.be/x", title="t", kind=ContentKind.VOD,
-            capability=StreamCapability(has_video=True, has_audio=True),
+            capability=StreamCapability(),
             platform_tag="YT",
         )
         assert dispatch_mod.download_target(ctx, item, failed) is False

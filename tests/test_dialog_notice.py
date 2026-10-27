@@ -30,6 +30,17 @@ def test_notice_dialog_matches_exit_confirm_geometry():
     assert theme.BG_WINDOW in dlg.styleSheet()
 
 
+def test_deps_provisioning_reuses_compact_dialog():
+    from minint.ui.dialogs import DepsProvisioningDialog
+
+    dlg = DepsProvisioningDialog(is_upgrading=True, is_pot_busy=True)
+    assert dlg.size().width() == 280 and dlg.size().height() == 125
+    assert _labels(dlg) == ["Continue", "Stop && Exit"]
+    lbl = dlg.findChild(QLabel)
+    assert "updating dependencies" in lbl.text()
+    assert "preparing pot server" in lbl.text()
+
+
 def test_notice_dialog_view_ok_two_buttons():
     dlg = TuiNoticeDialog(text="msg", alt_label="View")
     assert _labels(dlg) == ["OK", "View"]

@@ -173,7 +173,7 @@ class TestDownloadVodTerminalFailFast:
             url="https://youtu.be/private",
             title="private",
             kind=ContentKind.VOD,
-            capability=StreamCapability(has_video=True, has_audio=True),
+            capability=StreamCapability(),
             platform_tag="youtube",
         )
 
@@ -202,10 +202,10 @@ class TestHttpDownloadWatchdogHeartbeat:
         """5초마다 워치독 하트비트 호출 — 테스트용 0.5초 간격으로 단축."""
         import time
 
-        import minint.pipeline.target_downloader.error as td_error
+        from minint.sites import chzzk_downloader
 
         # [테스트용] 모듈 내 상수 단축 (5초 → 0.05초로 안전 경화, 자동 복원)
-        monkeypatch.setattr(td_error, "_WATCHDOG_HEARTBEAT_INTERVAL", 0.05)
+        monkeypatch.setattr(chzzk_downloader, "_WATCHDOG_HEARTBEAT_INTERVAL", 0.05)
 
         # 느린 응답 시뮬레이션 - 0.02초 지연으로 하트비트 3회 이상 유발
         class SlowResponse:

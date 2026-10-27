@@ -46,7 +46,8 @@ def show_info_message(parent, title, text, detail=None, is_error=False):
 class ExitConfirmDialog(QDialog):
     """[교정] 컴팩트 280x125 규격, 칠흑 배경, 텍스트 완전 중앙 정렬"""
 
-    def __init__(self, parent=None, is_running=False, save_exit=False):
+    def __init__(self, parent=None, is_running=False, save_exit=False, *,
+                 message=None, exit_label=None, cancel_label="Cancel"):
         super().__init__(parent)
         self.is_running = is_running
         self.save_exit = save_exit
@@ -60,7 +61,9 @@ class ExitConfirmDialog(QDialog):
         vbox.setSpacing(14)
         vbox.setContentsMargins(16, 16, 16, 16)
 
-        if save_exit:
+        if message is not None:
+            msg = message
+        elif save_exit:
             msg = "🔴 Recording in progress.\nSave recording and exit Minint?"
         else:
             msg = "⚠️ A download is in progress.\nStop and exit Minint?" if self.is_running else "Exit Minint?"
@@ -74,11 +77,11 @@ class ExitConfirmDialog(QDialog):
         btn_box = QHBoxLayout()
         btn_box.setSpacing(8)
 
-        btn_exit = QPushButton("Save & Exit" if save_exit else "Exit")
+        btn_exit = QPushButton(exit_label or ("Save & Exit" if save_exit else "Exit"))
         btn_exit.setStyleSheet(theme.BTN_EXIT_DANGER_QSS)
         btn_exit.clicked.connect(lambda: self.done(1))
 
-        btn_cancel = QPushButton("Cancel")
+        btn_cancel = QPushButton(cancel_label)
         btn_cancel.setStyleSheet(theme.BTN_NEUTRAL_QSS)
         btn_cancel.clicked.connect(lambda: self.done(0))
 

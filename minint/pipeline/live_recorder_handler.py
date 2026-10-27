@@ -19,6 +19,9 @@ from contextlib import suppress
 from minint.core.media import (
     format_bytes,
 )
+from minint.foundation.config import (
+    WATCHDOG_HEARTBEAT_INTERVAL as _WATCHDOG_HEARTBEAT_INTERVAL,
+)
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 from minint.foundation.file_utils import cleanup_temp_files
@@ -42,11 +45,9 @@ from minint.pipeline.progress_emitter_service import (
 # FFmpeg stdout 읽기 청크 크기 (256KB)
 _READ_CHUNK = 256 * 1024
 # 진행 로그 발행 간격 (초) — 100ms마다 펄스바 1스텝 갱신 (왕복 24스텝이 약 2.4초로 유려하게 이동)
-_TICK_INTERVAL = 0.1
+_LIVE_TICK_INTERVAL = 0.1
 # [결함 2 수리] 논블로킹 읽기 셀렉터 타임아웃 (초) — 네트워크 idle 시에도 부드러운 펄스 애니메이션 유지
 _SELECTOR_TIMEOUT = 0.05
-# [결함 5 수리] 워치독 하트비트 발행 간격 (초)
-_WATCHDOG_HEARTBEAT_INTERVAL = 5.0
 
 
 def _cap_live_basename(template: str, info: dict) -> str:
@@ -796,7 +797,7 @@ def record_live_stream(ctx, cmd, out_file, log_tag="FFmpeg", _retried=False):
 
                 # [부드러운 애니메이션] 네트워크 청크 수신 지연과 무관하게 100ms 주기로 부드러운 펄스 틱 발행
                 now = time.monotonic()
-                if now - last_tick >= _TICK_INTERVAL:
+                if now - last_tick >= _LIVE_TICK_INTERVAL:
                     last_tick = now
                     rate = ctx.speed_win.speed()
                     fname = os.path.basename(out_file)

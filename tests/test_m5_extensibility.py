@@ -16,7 +16,7 @@ def _vod_item(url):
 
     return ClassifiedTarget(
         url=url, title="t", kind=ContentKind.VOD,
-        capability=StreamCapability(has_video=True, has_audio=True),
+        capability=StreamCapability(),
         platform_tag="TW",
     )
 

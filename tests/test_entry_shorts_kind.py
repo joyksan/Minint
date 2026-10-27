@@ -12,7 +12,7 @@ def test_tab_kind_promotes_shorts_tab_members():
     assert ItemClassifier.apply_tab_kind("Playlist", "https://www.youtube.com/@nbuna/shorts") == "Playlist"
     assert ItemClassifier.apply_tab_kind("video", None) == "video"
     assert ItemClassifier.apply_tab_kind("video", "not a url") == "video"
-    assert e and ItemClassifier.classify_entry_kind(e) == "video"  # 개별 추측 없음
+    assert ItemClassifier.normalize_container(e["url"], e) == "video"  # 개별 추측 없음
 
 
 def test_shorts_row_renders_orange_kind():

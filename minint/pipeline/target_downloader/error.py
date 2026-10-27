@@ -1,10 +1,9 @@
-"""target_downloader 실패 판정·에러 분류·워치독 상수 (P-1).
+"""target_downloader 실패 판정·에러 분류 (P-1).
 
 - 에러 마커 SSOT (봇 차단 재시도 vs 터미널 실패)
 - 봇 차단 판별 (_is_retryable_bot_error)
 - 품질 손실 내부 신호 (_FormatQualityLoss)
 - 에러 로그 누적 발행 (_emit_error_log)
-- 워치독 하트비트 간격 (_WATCHDOG_HEARTBEAT_INTERVAL)
 """
 from __future__ import annotations
 
@@ -44,10 +43,6 @@ def _is_retryable_bot_error(err: Exception) -> bool:
     if code in _TERMINAL_CODES:
         return False
     return code in _RETRYABLE_CODES
-
-
-# [결함 5 수리] 워치독 하트비트 발행 간격 (초)
-_WATCHDOG_HEARTBEAT_INTERVAL = 5.0
 
 
 class _FormatQualityLoss(Exception):

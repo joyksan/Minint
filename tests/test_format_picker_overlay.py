@@ -461,11 +461,11 @@ def test_entry_kind_structural_only():
     """ENTRY 종류 — Playlist만 구조 판정(YoutubeTab), 나머지 video."""
     from minint.pipeline.classifier_service import ItemClassifier as IC
 
-    assert IC.classify_entry_kind({"ie_key": "YoutubeTab"}) == "Playlist"
-    assert IC.classify_entry_kind({"ie_key": "Youtube"}) == "video"
-    assert IC.classify_entry_kind({"url": "https://www.youtube.com/shorts/x"}) == "video"
-    assert IC.classify_entry_kind(None) == "video"
-    assert IC.classify_entry_kind({}) == "video"
+    assert IC.normalize_container("", {"ie_key": "YoutubeTab"}) == "Playlist"
+    assert IC.normalize_container("", {"ie_key": "Youtube"}) == "video"
+    assert IC.normalize_container("https://www.youtube.com/shorts/x") == "video"
+    assert IC.normalize_container(None) == "video"
+    assert IC.normalize_container("", {}) == "video"
 
 
 def test_entry_table_contract():
