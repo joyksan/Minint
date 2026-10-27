@@ -20,6 +20,7 @@ from minint.foundation import config
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import log_history
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 from minint.ui import theme
 from minint.ui.main_window import MainWindow
 
@@ -35,11 +36,9 @@ def _excepthook_with_bus(t, v, tb):
     2. Qt/GUI에 손대지 않는다 — 훅 시점 GUI 상태는 불명이다.
     3. 마지막에 `sys.__excepthook__`으로 콘솔 기본 출력 유지.
     """
-    try:
+    with guard(Boundary.PROCESS, "excepthook history"):
         log_history.exception("미처리 예외", t, v, tb)
-    except Exception:  # noqa: BLE001, S110 — 파일 기록 실패가 버스 병행을 막지 않음
-        pass
-    try:
+    with guard(Boundary.PROCESS, "excepthook bus"):
         import traceback as _tb
 
         detail = "".join(_tb.format_exception(t, v, tb)).strip()
@@ -50,12 +49,8 @@ def _excepthook_with_bus(t, v, tb):
         if detail:
             evt.detail = detail
         raw_log.raw("sys", evt, to_tui=True)
-    except Exception:  # noqa: BLE001, S110 — 버스 장애가 훅을 깨뜨리지 않음
-        pass
-    try:
+    with guard(Boundary.PROCESS, "excepthook fallback"):
         sys.__excepthook__(t, v, tb)
-    except Exception:  # noqa: BLE001, S110 — 최후 출력 실패 무시
-        pass
 
 
 def _maybe_start_pilot(win) -> bool:
