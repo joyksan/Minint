@@ -690,7 +690,10 @@ def _entry_fake():
         _platform_of_url=lambda *a: "YT",
         _spec_component_id=lambda: "spec-7",
     )
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
     fake = _with_pick_ctrl(fake)
+    fake.analyze_coord = AnalyzeCoordinator(fake)
     # 실메서드 바인딩 — 시그널 연결·종료 경로가 실코드로 돈다.
     fake._on_entry_confirmed = lambda entries: (
         main_module.MainWindow._on_entry_confirmed(fake, entries))
@@ -786,7 +789,10 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
     )
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
     fake = _with_pick_ctrl(fake)
+    fake.analyze_coord = AnalyzeCoordinator(fake)
     fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda targets, v, a: started.append(targets)
     fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)

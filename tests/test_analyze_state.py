@@ -98,6 +98,7 @@ class _FakeMain:
         self.watchdog_started = 0
         self._analysis_watchdog_active = False
         self._gate_state = ProvisioningState()
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     # ── legacy 플래그 직접 속성 (property 제거 — RecursionError 방지) ──────────
     _analysis_watchdog_active: bool = False

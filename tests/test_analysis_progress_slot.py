@@ -101,6 +101,7 @@ def test_enrich_counts_all_rows():
 
 def test_clear_removes_progress_slot():
     """종료 정리는 analysis-progress 컴포넌트를 제거한다."""
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
     from minint.ui.main_window import MainWindow
 
     removed: list = []
@@ -109,6 +110,7 @@ def test_clear_removes_progress_slot():
             remove_component=lambda cid: removed.append(cid)
         )
     )
+    fake.analyze_coord = AnalyzeCoordinator(fake)
     MainWindow._clear_analysis_progress_slot(fake)
     assert removed == ["analysis-progress"]
 

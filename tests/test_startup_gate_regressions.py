@@ -177,6 +177,7 @@ class _DlFake:
         self.cfg = {"pick_format": False}
         self._pending_download = None
         self.logs = []
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     def get_current_app_state(self):
         return main_module.MainWindow.get_current_app_state(self)
@@ -514,6 +515,7 @@ class _GateFake:
         self.ensure_ready_calls = []
         self.logs = []
         self._gate_watchdog_active = pot_busy  # pot_busy일 때 게이트 활성화
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     # ── legacy 플래그 직접 속성 (property 제거 — RecursionError 방지) ──────────
     _gate_watchdog_active: bool = False

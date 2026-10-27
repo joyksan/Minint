@@ -61,8 +61,11 @@ def test_stamps_stack_above_hud_below_brand(qapp):
 
 def test_first_progress_seeds_hud(qapp):
     """진행 이벤트가 HUD를 **시드한다** — 분석 heal 전용이 아니다."""
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
     console = _console(qapp)
-    win = SimpleNamespace(console=console)   # analyze_coord 없음 = 기동 시점
+    win = SimpleNamespace(console=console)
+    win.analyze_coord = AnalyzeCoordinator(win)
     service = ConciseRenderService(win)
 
     service.render_concise(_event(component_id="deps_ffmpeg", is_progress=True,
@@ -78,8 +81,11 @@ def test_first_progress_seeds_hud(qapp):
 
 def test_completion_stamp_goes_to_hud_block_not_tail(qapp):
     """완료 스탬프는 꼬리가 아니라 블록에 붙는다 (카드 아래로 밀리지 않게)."""
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
     console = _console(qapp)
     win = SimpleNamespace(console=console)
+    win.analyze_coord = AnalyzeCoordinator(win)
     service = ConciseRenderService(win)
 
     # 카드가 이미 있는 런타임을 모사 — 꼬리에는 다른 줄이 쌓여 있다.

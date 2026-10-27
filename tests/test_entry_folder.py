@@ -82,13 +82,20 @@ def test_config_default_off():
     assert config_mod.default_config()["playlist_index_prefix"] is False
 
 
+def _attach_coord(fake):
+    from minint.control.analyze_coordinator import AnalyzeCoordinator
+
+    fake.analyze_coord = AnalyzeCoordinator(fake)
+    return fake
+
+
 def test_confirmed_context_maps_top_level_order():
     """P5 fix — 확정 URL → 플리 출처 (순서·개수)."""
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
 
-    fake = SimpleNamespace(
+    fake = _attach_coord(SimpleNamespace(
         extracted_data={
             "is_playlist": True,
             "title": "NB Page",
@@ -100,7 +107,7 @@ def test_confirmed_context_maps_top_level_order():
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/page")),
         base_anim_url="",
-    )
+    ))
     ctx = main_module.MainWindow._confirmed_playlist_context(
         fake, ["https://youtu.be/b"])
     assert ctx == {"https://youtu.be/b": {
@@ -114,7 +121,7 @@ def test_confirmed_context_reverse_lookup_nested():
 
     import minint.ui.main_window as main_module
 
-    fake = SimpleNamespace(
+    fake = _attach_coord(SimpleNamespace(
         extracted_data={
             "is_playlist": True,
             "title": "Releases",
@@ -130,7 +137,7 @@ def test_confirmed_context_reverse_lookup_nested():
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",
-    )
+    ))
     ctx = main_module.MainWindow._confirmed_playlist_context(
         fake, ["https://youtu.be/v2"])
     assert ctx["https://youtu.be/v2"]["index"] == 2
@@ -144,7 +151,7 @@ def test_confirmed_context_empty_without_playlist():
 
     import minint.ui.main_window as main_module
 
-    fake = SimpleNamespace(extracted_data={"is_playlist": False})
+    fake = _attach_coord(SimpleNamespace(extracted_data={"is_playlist": False}))
     assert main_module.MainWindow._confirmed_playlist_context(
         fake, ["https://youtu.be/a"]) == {}
 
@@ -155,7 +162,7 @@ def test_wrap_confirmed_targets_preserves_metadata():
 
     import minint.ui.main_window as main_module
 
-    fake = SimpleNamespace(
+    fake = _attach_coord(SimpleNamespace(
         extracted_data={
             "is_playlist": True,
             "title": "NB",
@@ -164,7 +171,7 @@ def test_wrap_confirmed_targets_preserves_metadata():
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/page")),
         base_anim_url="",
-    )
+    ))
     fake._confirmed_playlist_context = lambda urls: (
         main_module.MainWindow._confirmed_playlist_context(fake, urls))
     fake._wrap_confirmed_targets = lambda targets: (
@@ -199,7 +206,7 @@ def test_confirmed_context_nested_carries_page():
 
     import minint.ui.main_window as main_module
 
-    fake = SimpleNamespace(
+    fake = _attach_coord(SimpleNamespace(
         extracted_data={
             "is_playlist": True,
             "title": "NB Page",
@@ -214,7 +221,7 @@ def test_confirmed_context_nested_carries_page():
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",
-    )
+    ))
     ctx = main_module.MainWindow._confirmed_playlist_context(
         fake, ["https://youtu.be/v1"])
     assert ctx["https://youtu.be/v1"]["title"] == "Bubble"

@@ -57,6 +57,7 @@ def test_retry_uses_normalized_link(qapp):
             is_ready=lambda: False,
             ensure_ready=lambda *a, **k: seen.setdefault("gate", True)),
     )
+    fake.analyze_coord = main_module.AnalyzeCoordinator(fake)
     err = log_error.AnalysisError(log_error.ErrorCode.BOT_CHECK, "x")
     assert main_module.MainWindow._maybe_retry_analysis(fake, err) is True
     assert "pp=" not in gs.pot_retry_url and "si=" not in gs.pot_retry_url

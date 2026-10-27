@@ -15,27 +15,15 @@ class MainWindowPickDelegatesMixin:
         return self._pick_ctrl._split_batch_lines(raw)
 
     def _wrap_confirmed_targets(self, targets):
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord._wrap_confirmed_targets(targets)
 
     def _confirmed_playlist_context(self, urls):
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord._confirmed_playlist_context(urls)
 
     def _confirmed_entry_targets(self):
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord._confirmed_entry_targets()
 
     def toggle_download(self):

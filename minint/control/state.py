@@ -71,12 +71,9 @@ class PendingDownload:
     audio_id: str = "auto"
 
 
-@dataclass(slots=True)
-class ExtractedData:
-    """분석 결과 — info와 포맷 변형 목록."""
-
-    info: dict | None = None
-    variants: list = field(default_factory=list)
+def _empty_extracted() -> dict:
+    """분석 전/실패 시의 빈 결과 — 기존 dict 계약을 그대로 유지한다."""
+    return {"info": None, "variants": []}
 
 
 @dataclass(slots=True)
@@ -106,11 +103,12 @@ class AnalysisState:
     seq: int = 0
     extracted_seq: int = 0
     failed: bool = False
-    extracted: ExtractedData = field(default_factory=ExtractedData)
+    extracted: dict = field(default_factory=_empty_extracted)
     pick_requested: bool = False
     pick_active: bool = False
+    pick_targets: list = field(default_factory=list)
     started_at: float | None = None
-    tick_nm: str | None = None
+    tick_nm: tuple | None = None
 
 
 @dataclass(slots=True)

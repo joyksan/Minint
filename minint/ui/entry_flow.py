@@ -155,11 +155,7 @@ class EntryFlowMixin:
     """ENTRY(플리) 메뉴·키·확정 흐름."""
 
     def _open_batch_entry(self, batch: list) -> None:
-        coord = getattr(self.win, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.win.analyze_coord = AnalyzeCoordinator(self.win)
+        coord = self.win.analyze_coord
         return coord._open_batch_entry(batch)
 
 

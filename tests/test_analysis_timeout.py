@@ -83,6 +83,7 @@ class _TimeoutFake:
         self.ctrl = ctrl
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
         self._analysis_watchdog_active = analyzing
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     def _abandon(self):
         self.abandoned += 1
@@ -242,6 +243,7 @@ class _ArmFake:
         self._analysis_watchdog_active = False  # 직접 속성 — property 제거 (RecursionError 방지)
         # [작업 구분] 테스트용 플래그
         self._first_analysis_after_startup = True
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     def add_concise_task_separator(self):
         pass
@@ -436,6 +438,7 @@ class _EndFake:
         self._pot_retry_pending = False
         self._pot_retry_url = None
         self._pot_retry_done = set()
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     def _disarm_analysis_watchdog(self):
         self._analysis_watchdog_active = False
@@ -548,6 +551,7 @@ class _PollFake:
         self._analysis_watchdog = _ExpiredWatchdog()
         self._analysis_watchdog_active = True
         self.timeout_calls = 0
+        self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
     def _ensure_gate_state(self):
         """Provide ProvisioningState fallback for test mocks — cached ProvisioningState."""

@@ -92,6 +92,19 @@ CONFIG_DIR = config.CONFIG_DIR
 CONFIG_FILE = config.CONFIG_FILE
 ICON_PATH = config.ICON_PATH
 
+# P2-3 이행용 — 창 속성 이름을 AnalysisState 필드로 연결한다.
+# 실제 소유자는 state.analysis이며, 이 표는 P6-1에서 삭제한다.
+_ANALYSIS_STATE_FIELDS = {
+    "extracted_data": "extracted",
+    "_analysis_seq": "seq",
+    "_extracted_seq": "extracted_seq",
+    "_analysis_failed": "failed",
+    "_analysis_started_at": "started_at",
+    "_analysis_tick_nm": "tick_nm",
+    "_pick_pending": "pick_requested",
+    "_pick_targets": "pick_targets",
+}
+
 
 class MainWindow(
     MainWindowLifecycleMixin,
@@ -114,19 +127,9 @@ class MainWindow(
 
         self.cfg = self._load_config()
 
-        # 다운로드 + 분석 세션 상태/워커는 컨트롤러가 소유 (ctrl.state 단일 참조)
+        # 상태 컨테이너가 세션 상태의 단일 소유자다. 컨트롤러는 상태/워커만 갖는다.
+        self.state = AppState()
         self.ctrl = MediaController(self)
-        self.extracted_data = {"info": None, "variants": []}
-        # [세대 가드] 분석 기동마다 +1, 성공 시 extracted에 각인. pick 표·카드는
-        # 같은 세대끼리만 섞는다 — 다른 분석 결과를 뒤섞으면 144p 카드에 1080p
-        # 선택이 붙는 식의 교차 오염이 난다 (2026-10-07 실측).
-        self._analysis_seq = 0
-        self._extracted_seq = 0
-        # [v3.12.8 BUG-3] 마지막 분석이 실패했는가.
-        # extracted_data를 비우는 것만으로는 "분석 실패"와 "분석 전"을 구분할 수 없어
-        # Enter가 그대로 통과해 실패한 URL로 다운로드가 시작된다.
-        # 이 플래그가 게이트를 막는 SSOT다.
-        self._analysis_failed = False
         self._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
         self._last_dl_key = None
         self._last_dl_seq = None
@@ -147,7 +150,6 @@ class MainWindow(
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
         # 단일 인스턴스 원칙 (HANDOVER §7): 시그널 연결 전 최초 1회만 생성
-        self.state = AppState()
         self._pot_coordinator = POTCoordinator()
         self._pot_manager = self._pot_coordinator
         self._startup_coord = StartupCoordinator(
@@ -296,6 +298,9 @@ class MainWindow(
         # 500ms deps 검사 / 700ms 무결성 / 1초 워치독 폴링이 여기서 예약된다.
         self._startup_coord.begin_startup()
 
+    # P2-3 이행용 분석 상태 접근자는 모듈 하단에서 property로 부착한다.
+    # MainWindow 표면을 늘리지 않기 위해 클래스 본문에는 메서드를 두지 않는다.
+
     # ── 게이트·분석 워치독·재시도 메서드 (Thin Wrapper 금지: 실체는 gate_state) ──
     # [v4.0.0 Phase 2 / Task 2.3] 게이트 워치독 회로 제거 — B1/Q1 종결.
     #
@@ -326,11 +331,7 @@ class MainWindow(
         `pot_finished` 이벤트가 단독으로 알린다.
         [호출] 주기 소유는 StartupCoordinator다 — `watchdog_poll` 신호가 부른다.
         """
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.poll_watchdogs()
 
 
@@ -504,20 +505,12 @@ class MainWindow(
         # 입력 초기화만 수행하고 분석 트리거는 ActionBarWidget에 위임한다.
 
     def _ensure_pot_for_info(self, info):
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.ensure_pot_for_info(info)
 
     def _preflight_deps_check(self) -> bool:
         """런타임 deps 무결성 사전 체크 — 실패 시 사용자 알림 후 False 반환."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.preflight_deps_check()
 
     def _show_deps_missing_notice(self, missing) -> None:
@@ -550,29 +543,17 @@ class MainWindow(
 
     def _is_url_analyzed(self, url: str | None = None) -> bool:
         """Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.is_url_analyzed(url)
 
     def run_analysis(self):
         """분석 기동 단일 진입점 — Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.run_analysis()
 
     def _clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.clear_analysis_progress_slot()
 
     # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
@@ -593,20 +574,12 @@ class MainWindow(
 
     def stop_analysis_anim(self, ok=True):
         """ANAL 마감 조판 — Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.stop_analysis_anim(ok)
 
     def _clear_analysis_status_later(self) -> None:
         """Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.clear_analysis_status_later()
 
     def _verify_payload_integrity(self):
@@ -679,20 +652,12 @@ class MainWindow(
 
     def _arm_analysis_watchdog(self):
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.arm_analysis_watchdog()
 
     def _disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.disarm_analysis_watchdog()
 
     def _on_analysis_timeout(self):
@@ -701,11 +666,7 @@ class MainWindow(
         강제 terminate() 금지. 유기된 워커는 좀비 패턴으로 자연 종료를 기다리고,
         늦게 도착한 결과는 `_is_stale_analyze_signal()`이 폐기한다.
         """
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.on_analysis_timeout()
 
     def _maybe_retry_analysis(self, err) -> bool:
@@ -714,46 +675,26 @@ class MainWindow(
         [v3.13.0] 판정 입력은 문자열이 아니라 **ErrorCode**다. 이전엔
         `err_msg.lower()`에 마커가 들어있는지 세었다(§12-48 위반).
         """
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.maybe_retry_analysis(err)
 
     def _run_pending_retry(self):
         """[Followup-6] POT 준비 완료 후 보류 URL을 명시적으로 재분석한다."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.run_pending_retry()
 
     def _is_stale_analyze_signal(self) -> bool:
         """Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.is_stale_analyze_signal()
 
     def on_analyze_success(self, data):
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.on_analyze_success(data)
 
     def on_analyze_error(self, err):
         """[v3.13.0 BUG-27] payload는 log_error.AnalysisError (문자열 아님)."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.on_analyze_error(err)
 
     def _retry_deps(self):
@@ -857,22 +798,12 @@ class MainWindow(
     def _on_bus_heal_started(self, event) -> None:
         from minint.core.event_bus import HealStarted
         if isinstance(event, HealStarted):
-            coord = getattr(self, "analyze_coord", None)
-            if coord is None:
-                from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-                coord = self.analyze_coord = AnalyzeCoordinator(self)
-            coord.seed_heal_hud(event.component)
+            self.analyze_coord.seed_heal_hud(event.component)
 
     def _on_bus_heal_finished(self, event) -> None:
         from minint.core.event_bus import HealFinished
         if isinstance(event, HealFinished):
-            coord = getattr(self, "analyze_coord", None)
-            if coord is None:
-                from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-                coord = self.analyze_coord = AnalyzeCoordinator(self)
-            coord.remove_heal_hud()
+            self.analyze_coord.remove_heal_hud()
 
     def _on_bus_analyze_activity(self, event) -> None:
         from minint.core.event_bus import AnalyzeActivity
@@ -881,3 +812,19 @@ class MainWindow(
             and hasattr(self._ensure_gate_state().analysis_watchdog, "heartbeat")
         ):
             self._ensure_gate_state().analysis_watchdog.heartbeat()
+
+
+def _analysis_property(field: str) -> property:
+    """기존 창 속성 이름을 AnalysisState 필드로 위임하는 임시 property."""
+
+    def getter(self):
+        return getattr(self.state.analysis, field)
+
+    def setter(self, value) -> None:
+        setattr(self.state.analysis, field, value)
+
+    return property(getter, setter)
+
+
+for _name, _field in _ANALYSIS_STATE_FIELDS.items():
+    setattr(MainWindow, _name, _analysis_property(_field))

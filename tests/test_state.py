@@ -109,3 +109,35 @@ def test_arm_analysis_resets_watchdog():
 
     state.disarm_analysis()
     assert not state.analysis_active
+
+
+def test_window_analysis_fields_delegate_to_state(qapp):
+    """P2-3 — 실제 창의 분석 필드는 state.analysis 하나를 가리킨다."""
+    from tests.harness import make_window
+
+    win = make_window()
+    try:
+        data = {"info": {"title": "x"}, "variants": []}
+        win.extracted_data = data
+        assert win.state.analysis.extracted is data
+
+        win.state.analysis.seq = 7
+        win.state.analysis.extracted_seq = 6
+        win.state.analysis.failed = True
+        win.state.analysis.started_at = 1.5
+        win.state.analysis.tick_nm = ("a", "b")
+        win.state.analysis.pick_requested = True
+        win.state.analysis.pick_targets = ["https://example.test"]
+
+        assert getattr(win, "_analysis_seq") == 7
+        assert getattr(win, "_extracted_seq") == 6
+        assert getattr(win, "_analysis_failed") is True
+        assert getattr(win, "_analysis_started_at") == 1.5
+        assert getattr(win, "_analysis_tick_nm") == ("a", "b")
+        assert getattr(win, "_pick_pending") is True
+        assert getattr(win, "_pick_targets") == ["https://example.test"]
+    finally:
+        win._on_destroyed_unsubscribe()
+        win.hide()
+        win.deleteLater()
+        qapp.processEvents()

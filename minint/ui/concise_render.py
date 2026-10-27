@@ -9,21 +9,8 @@ from typing import Any
 
 
 def _provision_hud(win: Any):
-    """수급 HUD 소유자 — 없으면 만든다 (기동 첫수급 때는 아직 없다).
-
-    HUD는 `AnalyzeCoordinator`가 소유한다(분석 heal과 같은 블록). 기동
-    수급은 분석 이전에 도므로 이 시점의 lazy 생성이 계약의 일부다.
-    """
-    coord = getattr(win, "analyze_coord", None)
-    if coord is None or not hasattr(coord, "update_heal_hud"):
-        from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-        coord = AnalyzeCoordinator(win)
-        try:
-            win.analyze_coord = coord
-        except Exception:  # noqa: BLE001, S110 — 보관 실패해도 이번 렌더는 산다
-            pass
-    return coord
+    """수급 HUD 소유자 — MainWindow가 만든 AnalyzeCoordinator 하나를 쓴다."""
+    return win.analyze_coord
 
 
 class ConciseRenderService:

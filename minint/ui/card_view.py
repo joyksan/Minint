@@ -284,11 +284,7 @@ class MainWindowCardsMixin:
 
         태스크가 그 사이 제거됐으면 조용히 끝낸다.
         """
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
+        coord = self.analyze_coord
         return coord.seed_task_card_later(task_id)
 
     def _on_bus_task_card(self, event) -> None:
