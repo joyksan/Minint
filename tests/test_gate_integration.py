@@ -35,8 +35,8 @@ class _FakeMain:
         self._last_status_line = ""
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks."""
-        return SimpleNamespace(pot_retry_pending=self._pot_retry_pending)
+        """Provide provisioning-state fallback for test mocks."""
+        return SimpleNamespace(pot_retry=SimpleNamespace(pending=self._pot_retry_pending))
 
     def _stop_gate_watchdog(self):
         self.watchdog_stopped += 1

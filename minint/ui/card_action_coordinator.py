@@ -481,9 +481,9 @@ def _act_options(win, task, task_id) -> None:
         return
     # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
     try:
-        from minint.control.gate_state import AppState
+        from minint.control.state import AppPhase
 
-        if win.get_current_app_state() == AppState.PICKING:
+        if win.get_current_app_state() == AppPhase.PICKING:
             win._cancel_pick()
             return
     except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시

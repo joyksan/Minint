@@ -1,10 +1,10 @@
-"""Task 4-2 RED: GateState 무장/해제 + POT 재시도 URL당 1회 계약 (v3.9.0 신규).
+"""Task 4-2 RED: ProvisioningState 무장/해제 + POT 재시도 URL당 1회 계약 (v3.9.0 신규).
 
-MainWindow의 게이트/분석 워치독 플래그 + POT 재시도 상태를 gate_state.py로
+MainWindow의 게이트/분석 워치독 플래그 + POT 재시도 상태를 state.py로
 통합 이전한 뒤 검증한다 — Thin Wrapper 금지(§6): 무장/해제 판정 로직 실체가
-gate_state 모듈에 존재해야 한다.
+state 모듈에 존재해야 한다.
 """
-from minint.control.gate_state import GateState
+from minint.control.state import ProvisioningState
 
 
 class _FakeWatchdog:
@@ -20,7 +20,7 @@ class _FakeWatchdog:
 
 
 def _state():
-    return GateState(_FakeWatchdog())
+    return ProvisioningState(analysis_watchdog=_FakeWatchdog())
 
 
 def test_arm_disarm_analysis():

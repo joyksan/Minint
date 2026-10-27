@@ -15,9 +15,8 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from minint.control.gate_state import AppState
 from minint.control.startup_coordinator import StartupCoordinator
-from minint.control.startup_state import StartupState
+from minint.control.state import AppPhase, ProvisioningState
 from minint.infra.provisioning.orchestrator import LifecycleState
 from minint.ui.main_window import MainWindow
 
@@ -44,8 +43,8 @@ def _enter():
 def _key_stub(calls, **over):
     """keyPressEvent 전용 스텁 — 조기 반환 분기만 구동한다(super() 미도달)."""
     base = {
-        "get_current_app_state": lambda: AppState.IDLE,
-        "_startup_coord": SimpleNamespace(_state=StartupState()),
+        "get_current_app_state": lambda: AppPhase.IDLE,
+        "_startup_coord": SimpleNamespace(_state=ProvisioningState()),
         "_startup_completed": True,
         "action_bar": SimpleNamespace(url_input=object()),
         "_pick_ctrl": SimpleNamespace(),
@@ -78,7 +77,7 @@ def test_enter_in_pick_confirms_selection_only():
     ctrl = SimpleNamespace(on_enter=lambda: calls.append("confirm"))
     ui = _key_stub(
         calls,
-        get_current_app_state=lambda: AppState.PICKING,
+        get_current_app_state=lambda: AppPhase.PICKING,
         _format_picker_controller=ctrl,
     )
 
@@ -165,7 +164,7 @@ def test_get_current_app_state_is_startup_until_unlocked():
         _startup_completed=False,
         ctrl=SimpleNamespace(running=False, analyzing=False, picking=False),
     )
-    assert MainWindow.get_current_app_state(ui) is AppState.STARTUP
+    assert MainWindow.get_current_app_state(ui) is AppPhase.STARTUP
 
     ui._startup_completed = True
-    assert MainWindow.get_current_app_state(ui) is AppState.IDLE
+    assert MainWindow.get_current_app_state(ui) is AppPhase.IDLE

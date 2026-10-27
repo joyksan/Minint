@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from minint.control.gate_state import AppState
+from minint.control.state import AppPhase
 from minint.ui import theme
 
 
@@ -223,12 +223,12 @@ class ActionBarWidget(QGroupBox):
     def update_state(self, state: str, has_deps_error: bool = False,
                        has_pick: bool = True, has_entry: bool = False) -> None:
         """상태 전이에 따라 버튼 활성화 상태 갱신."""
-        is_idle_or_picking = state in (AppState.IDLE, AppState.PICKING)
+        is_idle_or_picking = state in (AppPhase.IDLE, AppPhase.PICKING)
         self.url_input.setEnabled(is_idle_or_picking)
 
         # X 상태 — 문구 고정 "X", 활성만 전환 (툴팁이 역할 설명).
         # STARTUP에서만 잠금, 나머지는 상시 (Clear/Cancel/Abort는 _esc_action이 분기).
-        self.btn_esc.setEnabled(state not in AppState.STARTUP)
+        self.btn_esc.setEnabled(state not in AppPhase.STARTUP)
         # [T-C13] 실패 상태의 ENTER는 재시도다 — 라벨을 바꾸고 **살린다**.
         # STARTUP은 입력 잠금 상태라 이 버튼이 유일한 재시도 표면이다(비활성이면
         # 물리 ENTER만 남아 클릭 표면이 죽는다). 라벨은 글자 수를 유지한다
@@ -240,5 +240,5 @@ class ActionBarWidget(QGroupBox):
             "Retry dependency provisioning (Enter)" if retry
             else "Start analysis (Enter) — downloads need card"
         )
-        self.btn_enter.setEnabled(retry or state in AppState.IDLE)
-        self.btn_txt.setEnabled(state in AppState.IDLE)
+        self.btn_enter.setEnabled(retry or state in AppPhase.IDLE)
+        self.btn_txt.setEnabled(state in AppPhase.IDLE)

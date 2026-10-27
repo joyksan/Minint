@@ -78,7 +78,7 @@ def test_failed_still_reaches_tui(monkeypatch, qapp):
 def _toggle_fake(url):
     from types import SimpleNamespace
 
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
     from minint.control.task_manager import TaskManager
     from minint.core.task_model import DownloadTask, TaskState
 
@@ -87,7 +87,7 @@ def _toggle_fake(url):
                 auto_start=False)
     return SimpleNamespace(
         _analysis_failed=False,
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         _confirmed_entry_targets=lambda: None,
         _wrap_confirmed_targets=lambda t: t,

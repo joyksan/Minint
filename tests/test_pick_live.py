@@ -107,7 +107,7 @@ class TestTickPreservesPick:
 
 class TestEscPickFirst:
     def test_esc_closes_pick_not_abort(self, win, qapp, monkeypatch) -> None:
-        from minint.control.gate_state import AppState
+        from minint.control.state import AppPhase
 
         batch, m1, _m2 = _batch_env(win)
         _open_list(win, batch)
@@ -118,7 +118,7 @@ class TestEscPickFirst:
         monkeypatch.setattr(
             win, "abort_download", lambda: aborted.append(True))
         monkeypatch.setattr(
-            win, "get_current_app_state", lambda: AppState.RUNNING)
+            win, "get_current_app_state", lambda: AppPhase.RUNNING)
         win.download_coord._esc_action()
         qapp.processEvents()
 
@@ -128,13 +128,13 @@ class TestEscPickFirst:
 
     def test_esc_label_cancel_while_running_with_pick(
             self, win, qapp, monkeypatch) -> None:
-        from minint.control.gate_state import AppState
+        from minint.control.state import AppPhase
 
         batch, _m1, _m2 = _batch_env(win)
         _open_list(win, batch)
         qapp.processEvents()
         monkeypatch.setattr(
-            win, "get_current_app_state", lambda: AppState.RUNNING)
+            win, "get_current_app_state", lambda: AppPhase.RUNNING)
         win.update_ui_state()
         qapp.processEvents()
         assert win.action_bar.btn_esc.isEnabled()

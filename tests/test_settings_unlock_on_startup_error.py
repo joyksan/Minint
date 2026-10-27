@@ -86,14 +86,14 @@ def test_retry_deps_moved_to_coordinator(qapp):
     from types import SimpleNamespace
 
     from minint.control.startup_coordinator import StartupCoordinator
-    from minint.control.startup_state import StartupState
+    from minint.control.state import ProvisioningState
     from minint.infra.provisioning.orchestrator import (
         DependencyOrchestrator,
         LifecycleState,
     )
 
     coord = StartupCoordinator.__new__(StartupCoordinator)
-    coord._state = StartupState()
+    coord._state = ProvisioningState()
     coord._lock = threading.RLock()
     coord._state.deps_error_msg = "deps fail"
     orch = DependencyOrchestrator()
@@ -123,9 +123,9 @@ def test_heal_success_consumes_restoring_keeps_fail(qapp):
     from minint.ui.log_console import ConciseLogConsole
 
     coord = StartupCoordinator.__new__(StartupCoordinator)
-    from minint.control.startup_state import StartupState
+    from minint.control.state import ProvisioningState
 
-    coord._state = StartupState()
+    coord._state = ProvisioningState()
     coord._env_summary = ""
     coord._upgrade_changed = 0
     coord._upgrade_failed = 0

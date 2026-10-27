@@ -105,11 +105,11 @@ class _TimeoutFake:
         return self._ensure_gate_state()
 
     def _ensure_gate_state(self):
-        from minint.control.gate_state import GateState
+        from minint.control.state import ProvisioningState
 
         gs = getattr(self, "_gate_state", None)
         if gs is None:
-            gs = self._gate_state = GateState(None)
+            gs = self._gate_state = ProvisioningState()
         wd = getattr(self, "_analysis_watchdog", None)
         if wd is not None:
             gs.analysis_watchdog = wd
@@ -231,7 +231,7 @@ class _ArmFake:
         self._pick_targets = []
         self._analysis_seq = 0
         self._extracted_seq = 0
-        # [Task 4-2] GateState 마이그레이션이 읽을 수 있도록
+        # [Task 4-2] ProvisioningState 마이그레이션이 읽을 수 있도록
         # property shadow 없이 원본 watchdog 인스턴스 먼저 저장한다.
         class _W:
             def reset(inner):
@@ -250,12 +250,14 @@ class _ArmFake:
     _analysis_watchdog_active: bool = False
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks — cached GateState."""
-        from minint.control.gate_state import GateState
+        """Provide ProvisioningState fallback for test mocks — cached ProvisioningState."""
+        from minint.control.state import ProvisioningState
 
         gs = getattr(self, "_gate_state", None)
         if gs is None:
-            gs = self._gate_state = GateState(getattr(self, "_analysis_watchdog", None))
+            gs = self._gate_state = ProvisioningState(
+                analysis_watchdog=getattr(self, "_analysis_watchdog", None),
+            )
             gs.analysis_active = bool(getattr(self, "_analysis_watchdog_active", False))
             gs.pot_retry_pending = bool(getattr(self, "_pot_retry_pending", False))
             gs.pot_retry_url = getattr(self, "_pot_retry_url", None)
@@ -458,10 +460,10 @@ class _EndFake:
         pass
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks (real container)."""
-        from minint.control.gate_state import GateState
+        """Provide ProvisioningState fallback for test mocks (real container)."""
+        from minint.control.state import ProvisioningState
 
-        gs = GateState(None)
+        gs = ProvisioningState()
         gs.pot_retry_pending = bool(self._pot_retry_pending)
         gs.pot_retry_url = self._pot_retry_url
         gs.pot_retry_done = set(self._pot_retry_done)
@@ -548,12 +550,14 @@ class _PollFake:
         self.timeout_calls = 0
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks — cached GateState."""
-        from minint.control.gate_state import GateState
+        """Provide ProvisioningState fallback for test mocks — cached ProvisioningState."""
+        from minint.control.state import ProvisioningState
 
         gs = getattr(self, "_gate_state", None)
         if gs is None:
-            gs = self._gate_state = GateState(getattr(self, "_analysis_watchdog", None))
+            gs = self._gate_state = ProvisioningState(
+                analysis_watchdog=getattr(self, "_analysis_watchdog", None),
+            )
             gs.analysis_active = bool(getattr(self, "_analysis_watchdog_active", False))
             gs.pot_retry_pending = bool(getattr(self, "_pot_retry_pending", False))
             gs.pot_retry_url = getattr(self, "_pot_retry_url", None)

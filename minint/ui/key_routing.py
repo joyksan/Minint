@@ -6,7 +6,7 @@ from PySide6.QtCore import (
     Qt,
 )
 
-from minint.control.gate_state import AppState
+from minint.control.state import AppPhase
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 
 # [pick 전역 가로채기] 표 표시 중 내비게이션 키 집합 — 포커스 위치 무관.
@@ -98,7 +98,7 @@ class MainWindowKeysMixin:
             return
         # PICKING 상태에서 포맷 선택 컨트롤러로 키 라우팅
         state = self.get_current_app_state()
-        if state == AppState.PICKING:
+        if state == AppPhase.PICKING:
             ctrl = getattr(self, "_format_picker_controller", None)
             if ctrl is not None:
                 if key == Qt.Key.Key_Tab:

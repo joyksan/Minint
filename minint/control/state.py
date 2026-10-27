@@ -150,7 +150,9 @@ class ProvisioningState:
     def set_freshness(self, value: Freshness | str) -> None:
         with self._lock:
             self.freshness = (
-                Freshness.UNKNOWN if value == Freshness.UNKNOWN.value else Freshness.FRESH
+                Freshness.UNKNOWN
+                if value in (Freshness.UNKNOWN, Freshness.UNKNOWN.value)
+                else Freshness.FRESH
             )
 
     def set_deps_error(self, message: str) -> None:
@@ -164,6 +166,37 @@ class ProvisioningState:
     def mark_ready_emitted(self) -> None:
         with self._lock:
             self.ready_emitted = True
+
+    def set_ready_emitted(self, value: bool) -> None:
+        with self._lock:
+            self.ready_emitted = value
+
+    def set_analysis_watchdog(self, watchdog: Any) -> None:
+        self.analysis_watchdog = watchdog
+
+    @property
+    def pot_retry_pending(self) -> bool:
+        return self.pot_retry.pending
+
+    @pot_retry_pending.setter
+    def pot_retry_pending(self, value: bool) -> None:
+        self.pot_retry.pending = value
+
+    @property
+    def pot_retry_url(self) -> str | None:
+        return self.pot_retry.url
+
+    @pot_retry_url.setter
+    def pot_retry_url(self, value: str | None) -> None:
+        self.pot_retry.url = value
+
+    @property
+    def pot_retry_done(self) -> set[str]:
+        return self.pot_retry.done
+
+    @pot_retry_done.setter
+    def pot_retry_done(self, value: set[str]) -> None:
+        self.pot_retry.done = value
 
     def arm_analysis(self) -> None:
         if self.analysis_watchdog is not None:

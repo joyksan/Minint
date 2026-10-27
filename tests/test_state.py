@@ -47,6 +47,20 @@ def test_unknown_freshness_is_degraded_but_ready():
     assert state.can_emit_ready()
 
 
+def test_set_pot_preserves_known_status():
+    state = ProvisioningState()
+    state.set_pot("standby")
+    assert state.pot_status is PotState.STANDBY
+
+
+def test_startup_coordinator_uses_injected_state(qapp):
+    from minint.control.startup_coordinator import StartupCoordinator
+
+    state = ProvisioningState()
+    coord = StartupCoordinator(pot_coordinator=object(), state=state)
+    assert coord.state is state
+
+
 def test_pot_retry_is_once_per_url():
     state = ProvisioningState()
     assert state.schedule_retry("https://a")

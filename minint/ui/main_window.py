@@ -28,9 +28,9 @@ from PySide6.QtWidgets import (
 from minint.control.analyze_coordinator import AnalyzeCoordinator
 from minint.control.controller import MediaController
 from minint.control.download_coordinator import DownloadCoordinator
-from minint.control.gate_state import AppState, GateState
 from minint.control.pot_coordinator import POTCoordinator
 from minint.control.startup_coordinator import StartupCoordinator
+from minint.control.state import AppPhase, AppState
 from minint.control.task_manager import TaskManager
 from minint.core.media import (
     playlist_second_line as _playlist_second_line,  # noqa: F401 — 테스트 re-export shim
@@ -147,9 +147,12 @@ class MainWindow(
                 # StartupCoordinator: DEPS/POT/업데이트 시그널을 중앙에서 수신하고 3대 로그에 전파
         # POTManager: POT 서버 수명주기 단일 관리자 (prewarm + gate 통합).
         # 단일 인스턴스 원칙 (HANDOVER §7): 시그널 연결 전 최초 1회만 생성
+        self.state = AppState()
         self._pot_coordinator = POTCoordinator()
         self._pot_manager = self._pot_coordinator
-        self._startup_coord = StartupCoordinator(self._pot_coordinator, self)
+        self._startup_coord = StartupCoordinator(
+            self._pot_coordinator, self, state=self.state.provisioning,
+        )
         self.download_coord = DownloadCoordinator(self)
         self.analyze_coord = AnalyzeCoordinator(self)
         self._pick_ctrl = PickController(self)
@@ -232,7 +235,7 @@ class MainWindow(
 
         # [워치독] 단일 진실 시간(monotonic) 기반 워치독 인스턴스들.
         # 기동 폴백은 워치독으로 감시하지 않는다 — 만료의 단일 기준은 아래 _fallback_timer.
-        # [R-13] 소유자는 GateState 하나다 — 창에 같은 객체를 한 번 더 두지 않는다.
+        # [R-13] 소유자는 ProvisioningState 하나다 — 창에 같은 객체를 한 번 더 두지 않는다.
         # [D2] 절대 상한 — trickle heartbeat가 45초를 영원히 리셋해도 90초에 마감.
         _analysis_wd = LivenessWatchdog(
             ANALYSIS_TIMEOUT_SEC, 0.0, deadline_sec=ANALYSIS_DEADLINE_SEC,
@@ -281,9 +284,8 @@ class MainWindow(
         # 워치독이 같은 만료를 따로 판정해 유예를 끊던 이중 구조 제거).
         # [v3.8.1] 폴백 완전 제거 — deps 수급 완료까지 입력 잠금 유지
 
-        # [Task 4-2] 분석 워치독 무장/해제 + POT 재시도 상태를
-        # GateState 컨테이너로 통합 — 상태 변수 개별 초기화 금지(§6) 준수.
-        self._gate_state = GateState(_analysis_wd)
+        # [Task 4-2] 분석 워치독은 ProvisioningState가 소유한다.
+        self.state.provisioning.set_analysis_watchdog(_analysis_wd)
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
@@ -645,23 +647,23 @@ class MainWindow(
         # [작업 구분] 구분선은 첫 분석 실행(run_analysis)에서 추가 — 미실행 시 불필요
 
     def _ensure_gate_state(self):
-        """GateState 접근 — 실제 창은 __init__에서 단일 인스턴스를 소유한다."""
-        return self._gate_state
+        """수급 상태 접근 — 실제 창은 단일 ProvisioningState를 소유한다."""
+        return self.state.provisioning
 
-    def get_current_app_state(self) -> AppState:
+    def get_current_app_state(self) -> AppPhase:
         """[P3b] POT 백그라운드 작업(is_busy)은 입력 잠금 사유가 아니다 — 그 역할은
         toggle_download의 큐잉(_pending_download)이 맡는다. is_busy를 STARTUP 사유로
         두면 프리웜 진행 중 ENTER가 큐잉 분기에 도달하지 못하고 무반응으로 끝났다.
         """
         if not getattr(self, "_startup_completed", False):
-            return AppState.STARTUP
+            return AppPhase.STARTUP
         if self.ctrl.running:
-            return AppState.RUNNING
+            return AppPhase.RUNNING
         if self.ctrl.analyzing:
-            return AppState.ANALYZING
+            return AppPhase.ANALYZING
         if self.ctrl.picking:
-            return AppState.PICKING
-        return AppState.IDLE
+            return AppPhase.PICKING
+        return AppPhase.IDLE
 
     # ── 게이트·분석 워치독·재시도 메서드 ─────────────────────────
     # [v4.0.0 Phase 2 / Task 2.3] gate 워치독 회로 제거 — B1/Q1 종결.
@@ -764,7 +766,7 @@ class MainWindow(
         버튼 클릭과 url_input returnPressed가 같은 시그널을 쓴다. 분기를 두
         곳에 두면 한쪽만 고치는 회귀가 나므로 여기서 한 번만 판정한다.
         """
-        if getattr(self._startup_coord._state, "deps_error_msg", ""):
+        if self.state.provisioning.deps_error_msg:
             return self._retry_deps()
         return self.toggle_download()
 
@@ -783,7 +785,7 @@ class MainWindow(
             getattr(self, "base_anim_url", "")
             and _data.get("is_playlist") and _data.get("entries")
         )
-        self.action_bar.update_state(state, has_deps_error=bool(getattr(self._startup_coord._state, "deps_error_msg", "")), has_pick=_has_pick, has_entry=_has_entry)
+        self.action_bar.update_state(state, has_deps_error=bool(self.state.provisioning.deps_error_msg), has_pick=_has_pick, has_entry=_has_entry)
         # [ESC 문구] 표가 열려 있으면 ESC는 표 취소다 — RUNNING이어도 Cancel.
         # 라우팅(_esc_action)과 같은 순서 (표 우선). 상태머신은 그대로.
         # X 문구는 고정이라 활성만 맞춘다.
@@ -795,9 +797,9 @@ class MainWindow(
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
-        self.btn_change.setEnabled(state == AppState.IDLE)
+        self.btn_change.setEnabled(state == AppPhase.IDLE)
         self.btn_settings.setEnabled(True)
-        self.action_bar.btn_txt.setEnabled(state == AppState.IDLE)
+        self.action_bar.btn_txt.setEnabled(state == AppPhase.IDLE)
 
         # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
@@ -876,6 +878,6 @@ class MainWindow(
         from minint.core.event_bus import AnalyzeActivity
         if (
             isinstance(event, AnalyzeActivity)
-            and hasattr(self._gate_state.analysis_watchdog, "heartbeat")
+            and hasattr(self._ensure_gate_state().analysis_watchdog, "heartbeat")
         ):
-            self._gate_state.analysis_watchdog.heartbeat()
+            self._ensure_gate_state().analysis_watchdog.heartbeat()

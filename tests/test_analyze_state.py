@@ -17,6 +17,7 @@ import pytest
 
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
+from minint.control.state import ProvisioningState
 from minint.media.variant import variants_from_lists
 
 
@@ -96,7 +97,7 @@ class _FakeMain:
         self._pot_retry_url = None
         self.watchdog_started = 0
         self._analysis_watchdog_active = False
-        self._gate_state = main_module.GateState(None)
+        self._gate_state = ProvisioningState()
 
     # ── legacy 플래그 직접 속성 (property 제거 — RecursionError 방지) ──────────
     _analysis_watchdog_active: bool = False
@@ -613,14 +614,14 @@ def test_esc_never_aborts_download():
     from types import SimpleNamespace
 
     from minint.control.download_coordinator import DownloadCoordinator
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
 
     aborted = []
     closed = []
     coord = DownloadCoordinator.__new__(DownloadCoordinator)
     coord.win = SimpleNamespace(
         _pick_active=lambda: False,
-        get_current_app_state=lambda: AppState.RUNNING,
+        get_current_app_state=lambda: AppPhase.RUNNING,
         abort_download=lambda: aborted.append(True),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(

@@ -49,7 +49,7 @@ class AnalysisAuxMixin:
         if err.code is not log_error.ErrorCode.BOT_CHECK:
             return False
         gs = win._ensure_gate_state()
-        if gs.pot_retry_pending:
+        if gs.pot_retry.pending:
             return False
         url = win.action_bar.url_input.text().strip()
         # [정규 링크 재시도] 입력 폼 드리프트 방지 — 기존 정규화로 해소한

@@ -98,10 +98,10 @@ def test_upgrade_done_removes_hud(qapp):
     import threading
 
     from minint.control.startup_coordinator import StartupCoordinator
-    from minint.control.startup_state import StartupState
+    from minint.control.state import ProvisioningState
 
     coord = StartupCoordinator.__new__(StartupCoordinator)
-    coord._state = StartupState()
+    coord._state = ProvisioningState()
     coord._lock = threading.RLock()
     removed = []
     win = SimpleNamespace(

@@ -32,7 +32,7 @@ def test_retry_uses_normalized_link(qapp):
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
-    from minint.control.gate_state import GateState
+    from minint.control.state import ProvisioningState
     from minint.foundation.diagnostics import error_log_handler as log_error
 
     raw = "https://www.youtube.com/watch?v=Rd78fHWs1j8&pp=xyz&si=abc"
@@ -49,7 +49,7 @@ def test_retry_uses_normalized_link(qapp):
         def text(self):
             return self._text
 
-    gs = GateState(None)
+    gs = ProvisioningState()
     fake = SimpleNamespace(
         action_bar=SimpleNamespace(url_input=_Bar()),
         _ensure_gate_state=lambda: gs,

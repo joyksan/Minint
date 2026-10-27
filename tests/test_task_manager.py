@@ -655,7 +655,7 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     from types import SimpleNamespace
 
     from minint.control.download_coordinator import DownloadCoordinator
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
     from minint.control.task_manager import TaskManager
     from minint.core.task_model import DownloadTask, TaskState
     from minint.ui.log_console import ConciseLogConsole
@@ -677,7 +677,7 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     win = SimpleNamespace(
         task_manager=tm, console=console, cfg={"remove_duplicates": False},
         extracted_data={}, _analysis_failed=False,
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         _confirmed_entry_targets=lambda: None,
         action_bar=SimpleNamespace(

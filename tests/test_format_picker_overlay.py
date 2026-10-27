@@ -768,7 +768,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
 
     import minint.ui.main_window as main_module
     from minint.control.download_coordinator import DownloadCoordinator
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
 
     _ensure_qapp()
     started = []
@@ -781,7 +781,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
             url_input=SimpleNamespace(text=lambda: Dassault if Dassault is not None else source)),
         cfg={},
         extracted_data={},
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
@@ -881,7 +881,7 @@ def test_toggle_multi_opens_entry_not_download():
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
 
     _ensure_qapp()
     opened = []
@@ -895,7 +895,7 @@ def test_toggle_multi_opens_entry_not_download():
             text=lambda: "https://youtu.be/a\nhttps://youtu.be/b\njunk")),
         cfg={},
         extracted_data={},
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
@@ -920,7 +920,7 @@ def test_toggle_single_invalid_still_fails():
     from types import SimpleNamespace
 
     import minint.ui.main_window as main_module
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
 
     _ensure_qapp()
     logs = []
@@ -932,7 +932,7 @@ def test_toggle_single_invalid_still_fails():
         action_bar=SimpleNamespace(url_input=SimpleNamespace(text=lambda: "hello")),
         cfg={},
         extracted_data={},
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         append_concise_log=lambda m, *a, **k: logs.append(m),
         update_ui_state=lambda: None,
@@ -954,7 +954,7 @@ def test_pick_flow_routes_playlist_to_entry():
     """카드 O — 플리 데이터 IDLE에 ENTRY 오픈."""
     from types import SimpleNamespace
 
-    from minint.control.gate_state import AppState
+    from minint.control.state import AppPhase
 
     _ensure_qapp()
     opened = []
@@ -962,7 +962,7 @@ def test_pick_flow_routes_playlist_to_entry():
         base_anim_url="https://www.youtube.com/playlist?list=x",
         extracted_data={"is_playlist": True, "entries": [
             {"title": "a", "url": "https://youtu.be/a"}]},
-        get_current_app_state=lambda: AppState.IDLE,
+        get_current_app_state=lambda: AppPhase.IDLE,
     )
     fake = _with_pick_ctrl(fake)
     fake._pick_ctrl._open_entry = lambda data: opened.append(data)

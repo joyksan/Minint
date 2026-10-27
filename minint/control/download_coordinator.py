@@ -10,7 +10,7 @@ import logging
 from typing import Any
 
 from minint.control.controller import MediaController
-from minint.control.gate_state import AppState
+from minint.control.state import AppPhase
 from minint.core.task_model import (
     TaskState,
     _is_same_batch,  # noqa: F401 — [W-15] 단일 출처 (하위 호환 재수출)
@@ -107,15 +107,15 @@ class DownloadCoordinator:
             return
 
         state = win.get_current_app_state()
-        if state == AppState.PICKING:
+        if state == AppPhase.PICKING:
             win._submit_pick()
             return
-        if state == AppState.ANALYZING:
+        if state == AppPhase.ANALYZING:
             # [분석 중 Start 잠금 — 2026-10-05]
             # 분석 중 Start/Enter는 조용히 무반응으로 잠긴다.
             win.update_ui_state()
             return
-        if state != AppState.IDLE:
+        if state != AppPhase.IDLE:
             return
 
         if not win._preflight_deps_check():
@@ -460,9 +460,9 @@ class DownloadCoordinator:
         except Exception:  # noqa: BLE001, S110 — 판정 실패 시 상태 분기
             pass
         state = win.get_current_app_state()
-        if state == AppState.PICKING:
+        if state == AppPhase.PICKING:
             win._cancel_pick()
-        elif state == AppState.ANALYZING:
+        elif state == AppPhase.ANALYZING:
             win._disarm_analysis_watchdog()
 
             win.ctrl.request_cancel()

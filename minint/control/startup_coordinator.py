@@ -8,7 +8,7 @@ from typing import ClassVar
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from minint.control.pot_coordinator import POTCoordinator
-from minint.control.startup_state import StartupState
+from minint.control.state import Freshness, ProvisioningState
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
 
@@ -43,7 +43,7 @@ class StartupCoordinator(QObject):
       parent로 받는다.
 
     [구성 요소]
-    - StartupState: 단일 상태 (thread-safe)
+    - ProvisioningState: 단일 상태 (thread-safe)
     - POTManager: POT 서버 수명주기 (prewarm + gate)
     - raw_log: 로그 라우팅 (라벨링은 여기서 LogEvent로 동봉)
     """
@@ -63,13 +63,14 @@ class StartupCoordinator(QObject):
         self,
         pot_coordinator: POTCoordinator | None = None,
         parent=None,
+        state: ProvisioningState | None = None,
     ):
         super().__init__(parent)
         pot = pot_coordinator
         if pot is None:
             raise TypeError("StartupCoordinator requires pot_coordinator")
         self._pot = pot
-        self._state = StartupState()
+        self._state = state if state is not None else ProvisioningState()
         self._lock = threading.RLock()
         # deps 검사 근거(버전 요약). UpdateWorker가 **보고**하고 READY는
         # 여기서 낸다 — 하위 워커는 결론을 내리지 않는다(§READY 승격).
@@ -102,6 +103,10 @@ class StartupCoordinator(QObject):
         # QTimer는 이벤트 루프를 요구하므로 부모 QObject를 갖는다.
         self._watchdog_poll_timer: QTimer | None = None
         self._startup_timers_started = False
+
+    @property
+    def state(self) -> ProvisioningState:
+        return self._state
 
     # ── 기동 시작 (v4.0.0 Phase 2) ──────────────────────────────
 
@@ -222,7 +227,7 @@ class StartupCoordinator(QObject):
         if orch.state in (LifecycleState.PROVISIONING, LifecycleState.REPAIRING):
             return
 
-        self._state.deps_error_msg = ""
+        self._state.set_deps_error("")
         self._state.set_deps(False)   # 수급이 끝나야 게이트가 열린다
         win.action_bar.url_input.setFocus()
         orch.reset_retry_budget()
@@ -236,11 +241,11 @@ class StartupCoordinator(QObject):
                 self._env_summary = summary
             # [v3.8.1] deps 실패 시 영구 실패 고정 — 한 번 실패면 끝 (최소값 원칙)
             if not ok and not self._state.deps_error_msg:
-                self._state.deps_error_msg = msg
-                self._state.deps_ok = False
+                self._state.set_deps_error(msg)
+                self._state.set_deps(False)
             elif ok and not self._state.deps_error_msg:
                 # 실패 기록이 없을 때만 성공으로 갱신
-                self._state.deps_ok = True
+                self._state.set_deps(True)
             self._try_emit_ready()
 
     # ── EventBus 구독 (v4.0.0 Phase 1) ──────────────────────────
@@ -596,7 +601,7 @@ class StartupCoordinator(QObject):
         except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
             pass
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
-        if ok and win._ensure_gate_state().pot_retry_pending:
+        if ok and win._ensure_gate_state().pot_retry.pending:
             win._run_pending_retry()
             return
         pending = getattr(win, "_pending_download", None)
@@ -677,13 +682,13 @@ class StartupCoordinator(QObject):
             if ok:
                 # 업그레이드 성공 시 초기 미설치로 인한 deps 에러 리셋 및 정상화
                 self._state.set_deps(True)
-                self._state.deps_error_msg = ""
+                self._state.set_deps_error("")
                 # [T-C11] update/fetch 내역은 executor가 컴포넌트당 스탬프 1줄로
                 # 이미 남겼다 — READY는 반복하지 않는다. heal만 READY에 붙는다.
             else:
                 self._state.set_deps(False)
                 if not self._state.deps_error_msg:
-                    self._state.deps_error_msg = summary or "update failed"
+                    self._state.set_deps_error(summary or "update failed")
                 # [정책] FAIL은 잔류한다 (재시도로 해결 불가 — 증거).
                 raw_log.raw(
                     "startup",
@@ -809,7 +814,7 @@ class StartupCoordinator(QObject):
                     ready_msg = "environment ready"
                 # [T-C11] 오프라인 기동 — 최신 버전을 확인하지 못했다. 게이트는
                 # 열되(판정 불가 ≠ 판정 실패) 조용히 넘어가지 않는다: 한 줄 + 주황.
-                degraded = self._state.freshness == "unknown"
+                degraded = self._state.freshness is Freshness.UNKNOWN
                 if degraded:
                     ready_msg = f"{ready_msg} (update check unavailable)"
                 self._emit("SYS", "READY", ready_msg, ready=True, degraded=degraded)
@@ -837,4 +842,4 @@ class StartupCoordinator(QObject):
 
     @_ready_emitted.setter
     def _ready_emitted(self, value):
-        self._state.ready_emitted = value
+        self._state.set_ready_emitted(value)

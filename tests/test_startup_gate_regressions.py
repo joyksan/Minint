@@ -522,11 +522,11 @@ class _GateFake:
     _pot_retry_done: set = field(default_factory=set)
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks (real container, cached)."""
+        """Provide ProvisioningState fallback for test mocks (real container, cached)."""
         if not hasattr(self, "_gate_state"):
-            from minint.control.gate_state import GateState
+            from minint.control.state import ProvisioningState
 
-            self._gate_state = GateState(None)
+            self._gate_state = ProvisioningState()
         return self._gate_state
 
     def _startup_chain_active(self):
@@ -537,7 +537,7 @@ class _GateFake:
 
     def _maybe_retry_analysis(self, err_msg):
         result = main_module.MainWindow._maybe_retry_analysis(self, err_msg)
-        # Sync GateState back to local attributes for test assertions
+        # Sync ProvisioningState back to local attributes for test assertions
         gs = self._ensure_gate_state()
         self._pot_retry_pending = gs.pot_retry_pending
         self._pot_retry_url = gs.pot_retry_url
@@ -689,9 +689,9 @@ def test_bot_retry_schedules_once_and_blocks_loop(monkeypatch):
     ],
 )
 def test_ready_gate_truth_table(deps_ok, pot_ready, upgrade_done, expected):
-    from minint.control.startup_state import StartupState
+    from minint.control.state import ProvisioningState
 
-    state = StartupState()
+    state = ProvisioningState()
     state.set_deps(deps_ok)
     state.set_pot("ready" if pot_ready else "standby", ready=pot_ready)
     state.set_upgrade(upgrade_done)
@@ -701,15 +701,15 @@ def test_ready_gate_truth_table(deps_ok, pot_ready, upgrade_done, expected):
 
 def test_ready_gate_blocked_by_latched_error_and_emission():
     """FAIL 잔류와 멱등 1회는 진리표 밖의 잠금이다."""
-    from minint.control.startup_state import StartupState
+    from minint.control.state import ProvisioningState
 
-    ok = StartupState()
+    ok = ProvisioningState()
     ok.set_deps(True)
     ok.set_pot("ready", ready=True)
     ok.set_upgrade(True)
     assert ok.can_emit_ready() is True
 
-    err = StartupState()
+    err = ProvisioningState()
     err.set_deps(True)
     err.set_pot("ready", ready=True)
     err.set_upgrade(True)

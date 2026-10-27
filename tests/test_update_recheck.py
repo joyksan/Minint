@@ -10,11 +10,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from minint.control.analyze_coordinator import AnalyzeCoordinator
-from minint.control.startup_state import StartupState
+from minint.control.state import ProvisioningState
 
 
 def _coord(freshness: str):
-    state = StartupState()
+    state = ProvisioningState()
     state.set_freshness(freshness)
     calls, lines = [], []
     win = SimpleNamespace(
