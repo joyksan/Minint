@@ -1,0 +1,97 @@
+"""P2-1 상태 도메인 계약 — READY 진리표와 phase 우선순위."""
+from minint.control.state import (
+    AppPhase,
+    AppState,
+    Freshness,
+    ProvisioningState,
+)
+from minint.core.event_bus import PotState
+
+
+def _ready_state() -> ProvisioningState:
+    state = ProvisioningState()
+    state.set_deps(True)
+    state.set_upgrade(True)
+    state.set_pot(PotState.READY, ready=True)
+    return state
+
+
+def test_ready_requires_all_flags_and_emits_once():
+    state = ProvisioningState()
+    assert not state.can_emit_ready()
+
+    state.set_deps(True)
+    assert not state.can_emit_ready()
+
+    state.set_upgrade(True)
+    assert not state.can_emit_ready()
+
+    state.set_pot(PotState.READY, ready=True)
+    assert state.can_emit_ready()
+
+    state.mark_ready_emitted()
+    assert not state.can_emit_ready()
+    assert state.is_ready()
+
+
+def test_deps_error_blocks_ready():
+    state = _ready_state()
+    state.set_deps_error("provision failed")
+    assert not state.can_emit_ready()
+
+
+def test_unknown_freshness_is_degraded_but_ready():
+    state = _ready_state()
+    state.set_freshness("unknown")
+    assert state.freshness is Freshness.UNKNOWN
+    assert state.can_emit_ready()
+
+
+def test_pot_retry_is_once_per_url():
+    state = ProvisioningState()
+    assert state.schedule_retry("https://a")
+    assert not state.schedule_retry("https://b")
+    assert state.consume_retry() == "https://a"
+    assert not state.schedule_retry("https://a")
+    assert state.schedule_retry("https://b")
+
+
+def test_phase_precedence_matches_window():
+    app = AppState()
+    assert app.phase() is AppPhase.STARTUP
+
+    app.provisioning.mark_ready_emitted()
+    assert app.phase() is AppPhase.IDLE
+
+    app.download.running = True
+    app.analysis.analyzing = True
+    assert app.phase() is AppPhase.RUNNING
+
+    app.download.running = False
+    assert app.phase() is AppPhase.ANALYZING
+
+    app.analysis.pick_active = True
+    assert app.phase() is AppPhase.ANALYZING
+
+    app.analysis.analyzing = False
+    assert app.phase() is AppPhase.PICKING
+
+    app.analysis.pick_active = False
+    assert app.phase() is AppPhase.IDLE
+
+
+def test_arm_analysis_resets_watchdog():
+    class Watchdog:
+        reset_count = 0
+
+        def reset(self):
+            self.reset_count += 1
+
+    watchdog = Watchdog()
+    state = ProvisioningState(analysis_watchdog=watchdog)
+    state.arm_analysis()
+    assert state.analysis_active
+    assert watchdog.reset_count == 1
+
+    state.disarm_analysis()
+    assert not state.analysis_active

@@ -79,6 +79,7 @@ class PotState(str, Enum):
     값은 기존 토큰 문자열과 동일해 Qt Signal·버스 페이로드 계약이 유지된다.
     """
 
+    UNKNOWN = "unknown"
     IDLE = "idle"
     PREWARM = "prewarm"
     GATE = "gate"
