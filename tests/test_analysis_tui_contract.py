@@ -49,7 +49,7 @@ def test_retry_uses_normalized_link(qapp):
         def text(self):
             return self._text
 
-    gs = GateState(None, None)
+    gs = GateState(None)
     fake = SimpleNamespace(
         action_bar=SimpleNamespace(url_input=_Bar()),
         _ensure_gate_state=lambda: gs,
@@ -89,7 +89,7 @@ def test_elapsed_tick_updates_slot_only_while_analyzing(qapp):
     win = _win(qapp)
     try:
         url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
-        win._seed_analysis_status(url)
+        win.analyze_coord.seed_analysis_status(url)
         win._arm_analysis_watchdog()
         win.ctrl._set_analyzing(True)
         qapp.processEvents()
@@ -128,7 +128,7 @@ def test_poll_coexists_nm_with_secs(qapp):
     win = _win(qapp)
     try:
         url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
-        win._seed_analysis_status(url)
+        win.analyze_coord.seed_analysis_status(url)
         win._arm_analysis_watchdog()
         win.ctrl._set_analyzing(True)
         qapp.processEvents()
@@ -172,7 +172,6 @@ def _run_for_pot(win, monkeypatch, url, ready=False, busy=False):
 
     monkeypatch.setattr(win, "_pot_manager", _PM(), raising=False)
     win.action_bar.url_input.setText(url)
-    win.action_bar._analyze_timer.stop()
     win.run_analysis()
     return calls
 

@@ -225,16 +225,13 @@ class _TuiComboDelegate(QStyledItemDelegate):
         except Exception:  # noqa: BLE001, S110 — 미지원 Qt는 기본 AA 유지
             pass
 
-    def _const(self, name: str, default):
-        return getattr(self._combo, name, default)
-
     def sizeHint(self, option, index) -> QSize:
-        return QSize(self._const("_ITEM_LEFT_PAD", 12) * 2, self._const("_ITEM_ROW_H", 30))
+        return QSize(self._combo._ITEM_LEFT_PAD * 2, self._combo._ITEM_ROW_H)
 
     def paint(self, painter: QPainter, option, index) -> None:
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         text = index.data(Qt.ItemDataRole.DisplayRole) or ""
-        sep = self._const("_DIM_HINT_SEP", "  ·  ")
+        sep = self._combo._DIM_HINT_SEP
 
         override = getattr(self._combo, "_display_override", None)
         in_popup = bool(
@@ -250,24 +247,24 @@ class _TuiComboDelegate(QStyledItemDelegate):
         painter.save()
         painter.fillRect(option.rect, Qt.GlobalColor.transparent)
 
-        pad = self._const("_ITEM_LEFT_PAD", 12) + self._const("_POPUP_FRAME", 2)
+        pad = self._combo._ITEM_LEFT_PAD + self._combo._POPUP_FRAME
         painter.setFont(self._item_font)
         option.font = self._item_font
 
-        nudge_x = self._const("_ITEM_NUDGE_X", 1)
-        nudge_y = self._const("_ITEM_NUDGE_Y", 1)
+        nudge_x = self._combo._ITEM_NUDGE_X
+        nudge_y = self._combo._ITEM_NUDGE_Y
 
         text_rect = option.rect.adjusted(pad + nudge_x, 0, -pad, 0)
         if nudge_y:
             text_rect.moveTop(text_rect.top() + nudge_y)
         align = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
-        name_color = QColor(self._const("_ACCENT", theme.ACCENT)) if selected else QColor(theme.LOG_COLOR_VALUE)
+        name_color = QColor(self._combo._ACCENT) if selected else QColor(theme.LOG_COLOR_VALUE)
         painter.setPen(name_color)
         if found and tail:
             head_with_sep = head + "  ·  "
             painter.drawText(text_rect, align, head_with_sep)
-            painter.setPen(QColor(self._const("_HINT_COLOR", theme.LOG_COLOR_VALUE)))
+            painter.setPen(QColor(self._combo._HINT_COLOR))
             fm = QFontMetrics(self._item_font)
             sep_w = fm.horizontalAdvance(head_with_sep)
             painter.drawText(text_rect.adjusted(sep_w, 0, 0, 0), align, tail)
@@ -306,7 +303,7 @@ class _TuiComboDelegate(QStyledItemDelegate):
                 option.rect.x(), option.rect.y(),
                 min(option.rect.width(), vw), option.rect.height(),
             )
-            painter.setPen(QColor(self._const("_ACCENT", theme.ACCENT)))
+            painter.setPen(QColor(self._combo._ACCENT))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRect(box.adjusted(0, 0, -1, -1))
         painter.restore()

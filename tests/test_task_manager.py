@@ -139,9 +139,6 @@ class TestTaskManagerIsolationAndAbort:
         w1 = created_workers["https://youtu.be/task_1"]
 
         # t0 abort 실행
-        state_changes: list[tuple[str, TaskState]] = []
-        tm.task_state_changed.connect(lambda tid, st: state_changes.append((tid, st)))
-
         res = tm.abort_task("t0")
         assert res is True
         assert tm.get_task("t0").state == TaskState.ABORTED
@@ -247,20 +244,14 @@ class TestTaskManagerProgressAndSignals:
         t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
         tm.add_task(t0, auto_start=False)
 
-        received_progress: list[dict] = []
-        tm.task_progress.connect(lambda tid, p: received_progress.append(p))
-
         tm.update_task_progress("t0", pct=45.5, speed="12.3MB/s", eta="00:15", file_name="video.mp4")
 
-        assert len(received_progress) == 1
-        payload = received_progress[0]
-        assert payload["percent"] == 45.5
-        assert payload["speed"] == "12.3MB/s"
-        assert payload["eta"] == "00:15"
-        assert payload["file_name"] == "video.mp4"
         assert t0.progress_pct == 45.5
+        assert t0.speed == "12.3MB/s"
+        assert t0.eta == "00:15"
+        assert t0.file_path == "video.mp4"
 
-    def test_all_tasks_finished_signal(self) -> None:
+    def test_all_tasks_finish_clears_queue(self) -> None:
         created_workers: list[MockWorker] = []
 
         def worker_factory(*args, **kwargs) -> MockWorker:
@@ -272,22 +263,16 @@ class TestTaskManagerProgressAndSignals:
         t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
         t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
 
-        all_finished_called = False
-
-        def _on_all():
-            nonlocal all_finished_called
-            all_finished_called = True
-
-        tm.all_tasks_finished.connect(_on_all)
-
         tm.add_task(t0)
         tm.add_task(t1)
 
-        assert not all_finished_called
+        assert tm.running_count == 2
         created_workers[0].simulate_finish(1, 0)
-        assert not all_finished_called
+        assert tm.running_count == 1
         created_workers[1].simulate_finish(1, 0)
-        assert all_finished_called is True
+        assert tm.running_count == 0
+        assert tm.get_task("t0").state == TaskState.FINISHED
+        assert tm.get_task("t1").state == TaskState.FINISHED
 
 
 class TestTaskManagerLifecycleAndCleanup:
@@ -305,9 +290,6 @@ class TestTaskManagerLifecycleAndCleanup:
         t0 = DownloadTask(url="https://youtu.be/task_0", task_id="t0")
         t1 = DownloadTask(url="https://youtu.be/task_1", task_id="t1")
 
-        removed_ids: list[str] = []
-        tm.task_removed.connect(lambda tid: removed_ids.append(tid))
-
         tm.add_task(t0)
         tm.add_task(t1)
 
@@ -317,7 +299,6 @@ class TestTaskManagerLifecycleAndCleanup:
         # 실행 중인 t0 제거
         res = tm.remove_task("t0")
         assert res is True
-        assert "t0" in removed_ids
         assert tm.get_task("t0") is None
         assert created_workers[0]._live_state["canceled"] is True
 

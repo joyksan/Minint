@@ -20,24 +20,7 @@ class _FakeWatchdog:
 
 
 def _state():
-    return GateState(_FakeWatchdog(), _FakeWatchdog())
-
-
-def test_start_gate_resets_and_activates():
-    gs = _state()
-    assert not gs.gate_active
-    gs.start_gate()
-    assert gs.gate_active
-    assert gs.gate_watchdog.resets == 1
-
-
-def test_stop_gate_deactivates_without_reset():
-    gs = _state()
-    gs.start_gate()
-    before = gs.gate_watchdog.resets
-    gs.stop_gate()
-    assert not gs.gate_active
-    assert gs.gate_watchdog.resets == before  # watchdog 인스턴스 보존
+    return GateState(_FakeWatchdog())
 
 
 def test_arm_disarm_analysis():

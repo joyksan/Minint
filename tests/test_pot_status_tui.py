@@ -184,7 +184,6 @@ class TestAnalyzeMarksGated:
     def _analyze(self, win, url):
         win._startup_completed = True
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
 

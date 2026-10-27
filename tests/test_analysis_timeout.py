@@ -102,12 +102,18 @@ class _TimeoutFake:
         return "YT"
 
     def _get_gate_state(self):
-        """Provide GateState fallback for test mocks — MainWindow 위임."""
-        return main_module.MainWindow._ensure_gate_state(self)
+        return self._ensure_gate_state()
 
     def _ensure_gate_state(self):
-        """Provide GateState fallback for test mocks — MainWindow 위임."""
-        return main_module.MainWindow._ensure_gate_state(self)
+        from minint.control.gate_state import GateState
+
+        gs = getattr(self, "_gate_state", None)
+        if gs is None:
+            gs = self._gate_state = GateState(None)
+        wd = getattr(self, "_analysis_watchdog", None)
+        if wd is not None:
+            gs.analysis_watchdog = wd
+        return gs
 
     def _disarm_analysis_watchdog(self):
         self._analysis_watchdog_active = False
@@ -245,9 +251,17 @@ class _ArmFake:
 
     def _ensure_gate_state(self):
         """Provide GateState fallback for test mocks — cached GateState."""
-        if not hasattr(self, "_gate_state"):
-            self._gate_state = main_module.MainWindow._ensure_gate_state(self)
-        return self._gate_state
+        from minint.control.gate_state import GateState
+
+        gs = getattr(self, "_gate_state", None)
+        if gs is None:
+            gs = self._gate_state = GateState(getattr(self, "_analysis_watchdog", None))
+            gs.analysis_active = bool(getattr(self, "_analysis_watchdog_active", False))
+            gs.pot_retry_pending = bool(getattr(self, "_pot_retry_pending", False))
+            gs.pot_retry_url = getattr(self, "_pot_retry_url", None)
+        elif getattr(self, "_analysis_watchdog", None) is not None:
+            gs.analysis_watchdog = self._analysis_watchdog
+        return gs
 
     @property
     def _analysis_watchdog(self):
@@ -276,9 +290,6 @@ class _ArmFake:
     def _disarm_analysis_watchdog(self):
         main_module.MainWindow._disarm_analysis_watchdog(self)
         self._analysis_watchdog_active = False
-
-    def _seed_analysis_status(self, url):
-        return main_module.MainWindow._seed_analysis_status(self, url)
 
     def _is_stale_analyze_signal(self):
         return main_module.MainWindow._is_stale_analyze_signal(self)
@@ -327,19 +338,11 @@ def test_spawn_sites_arm_analysis_watchdog():
     assert fake._analysis_watchdog_active is True
 
 
-def test_run_analysis_kills_pending_debounce_echo():
-    """Enter+타이머 이중 기동 — 확정 진입에서 보류 에코를 죽인다.
-
-    붙여넣기(타이머 무장)+Enter(즉시 기동)가 같은 URL을 두 번 돌리면
-    TUI는 깜빡이고 F12는 append-only라 2줄이 영구 남는다. 소비(drop)는
-    TUI만 가린다 — 발행 자체를 여기서 막는다.
-    """
+def test_run_analysis_spawns_once():
+    """Enter 확정 진입은 분석 워커를 정확히 한 번 스폰한다."""
     fake = _ArmFake()
     fake._discard_analysis_result = lambda: None
-    stops = []
-    fake.action_bar._analyze_timer = SimpleNamespace(stop=lambda: stops.append(1))
     main_module.MainWindow.run_analysis(fake)
-    assert stops == [1]
     assert len(fake.spawns) == 1
 
 
@@ -458,7 +461,7 @@ class _EndFake:
         """Provide GateState fallback for test mocks (real container)."""
         from minint.control.gate_state import GateState
 
-        gs = GateState(None, None)
+        gs = GateState(None)
         gs.pot_retry_pending = bool(self._pot_retry_pending)
         gs.pot_retry_url = self._pot_retry_url
         gs.pot_retry_done = set(self._pot_retry_done)
@@ -540,17 +543,23 @@ class _PollFake:
 
     def __init__(self):
         self._startup_completed = True
-        self._gate_watchdog = _DeadWatchdog()
-        self._gate_watchdog_active = False
         self._analysis_watchdog = _ExpiredWatchdog()
         self._analysis_watchdog_active = True
         self.timeout_calls = 0
 
     def _ensure_gate_state(self):
         """Provide GateState fallback for test mocks — cached GateState."""
-        if not hasattr(self, "_gate_state"):
-            self._gate_state = main_module.MainWindow._ensure_gate_state(self)
-        return self._gate_state
+        from minint.control.gate_state import GateState
+
+        gs = getattr(self, "_gate_state", None)
+        if gs is None:
+            gs = self._gate_state = GateState(getattr(self, "_analysis_watchdog", None))
+            gs.analysis_active = bool(getattr(self, "_analysis_watchdog_active", False))
+            gs.pot_retry_pending = bool(getattr(self, "_pot_retry_pending", False))
+            gs.pot_retry_url = getattr(self, "_pot_retry_url", None)
+        elif getattr(self, "_analysis_watchdog", None) is not None:
+            gs.analysis_watchdog = self._analysis_watchdog
+        return gs
 
     def _force_unlock_input(self):
         raise AssertionError("폴백이 잘못 발화")
@@ -580,7 +589,6 @@ def test_timeout_polling_stops_until_next_analysis():
 
     now = [0.0]
     fake = _TimeoutFake()
-    fake._gate_watchdog_active = False
     fake._analysis_watchdog = LivenessWatchdog(
         ANALYSIS_TIMEOUT_SEC, clock=lambda: now[0]
     )
@@ -641,10 +649,6 @@ def test_late_bus_result_after_finished_is_processed(qapp):
             # [stray 방지] 수동 구동 테스트라 디바운스 발화 금지 — 펌핑 중
             # 타이머가 `run_analysis`를 쏘면 진짜 네트워크 워커가 떠서
             # teardown abort + 늦은 버스 결과가 본 테스트를 오염시킨다.
-            try:
-                win.action_bar._analyze_timer.stop()
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
             try:
                 win.analyze_timer.stop()
             except Exception:  # noqa: BLE001, S110 — 정리 실패 무시

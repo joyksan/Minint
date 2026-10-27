@@ -45,7 +45,6 @@ from minint.infra.watchdog import (
     ANALYSIS_DEADLINE_SEC,
     ANALYSIS_TIMEOUT_SEC,
     FALLBACK_GRACE_SEC,
-    GATE_TIMEOUT_SEC,
     LivenessWatchdog,
 )
 from minint.ui import log_console, theme
@@ -234,7 +233,6 @@ class MainWindow(
         # [워치독] 단일 진실 시간(monotonic) 기반 워치독 인스턴스들.
         # 기동 폴백은 워치독으로 감시하지 않는다 — 만료의 단일 기준은 아래 _fallback_timer.
         # [R-13] 소유자는 GateState 하나다 — 창에 같은 객체를 한 번 더 두지 않는다.
-        _gate_wd = LivenessWatchdog(GATE_TIMEOUT_SEC, 0.0)
         # [D2] 절대 상한 — trickle heartbeat가 45초를 영원히 리셋해도 90초에 마감.
         _analysis_wd = LivenessWatchdog(
             ANALYSIS_TIMEOUT_SEC, 0.0, deadline_sec=ANALYSIS_DEADLINE_SEC,
@@ -283,9 +281,9 @@ class MainWindow(
         # 워치독이 같은 만료를 따로 판정해 유예를 끊던 이중 구조 제거).
         # [v3.8.1] 폴백 완전 제거 — deps 수급 완료까지 입력 잠금 유지
 
-        # [Task 4-2] 게이트·분석 워치독 무장/해제 + POT 재시도 상태를
+        # [Task 4-2] 분석 워치독 무장/해제 + POT 재시도 상태를
         # GateState 컨테이너로 통합 — 상태 변수 개별 초기화 금지(§6) 준수.
-        self._gate_state = GateState(_gate_wd, _analysis_wd)
+        self._gate_state = GateState(_analysis_wd)
 
         # [Followup-5] DEPS 검사의 실제 FAIL(미설치 등)은 게이트 사유로 승격한다.
         self._deps_failed = []
@@ -557,15 +555,6 @@ class MainWindow(
             coord = self.analyze_coord = AnalyzeCoordinator(self)
         return coord.is_url_analyzed(url)
 
-    def _seed_analysis_status(self, url: str) -> None:
-        """Coordinator 위임 껍데기."""
-        coord = getattr(self, "analyze_coord", None)
-        if coord is None:
-            from minint.control.analyze_coordinator import AnalyzeCoordinator
-
-            coord = self.analyze_coord = AnalyzeCoordinator(self)
-        return coord.seed_analysis_status(url)
-
     def run_analysis(self):
         """분석 기동 단일 진입점 — Coordinator 위임 껍데기."""
         coord = getattr(self, "analyze_coord", None)
@@ -638,12 +627,6 @@ class MainWindow(
     def _on_update_check_done(self, stale=None):
         return self._startup_coord.on_update_check_done(self, stale)
 
-    def _start_first_run_provisioning(self):
-        return self._startup_coord.start_first_run_provisioning(self)
-
-    def _start_repair_provisioning(self):
-        return self._startup_coord.start_repair_provisioning(self)
-
     def _on_stale_found(self, stale):
         return self._startup_coord.on_stale_found(self, stale)
 
@@ -662,33 +645,8 @@ class MainWindow(
         # [작업 구분] 구분선은 첫 분석 실행(run_analysis)에서 추가 — 미실행 시 불필요
 
     def _ensure_gate_state(self):
-        """[Task 4-2] GateState 보장 — 기존 테스트 대역(SimpleNamespace)이
-        직접 플래그만 가질 때 자동으로 GateState를 구성해 호환성을 유지한다.
-        Thin Wrapper 금지(§6) 준수: gate_state 모듈 함수가 판정 로직의
-        단일 진실이며, 여기는 호출부 컨테이너 생성만 담당한다.
-        """
-        if getattr(self, "_gate_state", None) is not None:
-            return self._gate_state
-        # [R-13] 실제 창은 언제나 _gate_state를 먼저 갖는다(위 조기 반환).
-        # 여기는 테스트 대역(SimpleNamespace) 전용 경로다 — 대역이 들고 있는
-        # 원시 속성에서 컨테이너를 재구성한다.
-        # _analysis_watchdog_raw 키도 함께 확인한다 (테스트 대역 Raw 저장용).
-        gs = GateState(
-            self.__dict__.get("_gate_watchdog", None),
-            self.__dict__.get("_analysis_watchdog",
-                              self.__dict__.get("_analysis_watchdog_raw", None)),
-        )
-        # 기존 플래그 값 마이그레이션 (설정자 우선, 없으면 기본 False)
-        # __dict__ 직접 조회 대신 getattr 사용 — 테스트 대역의 property getter가
-        # 다시 _ensure_gate_state()를 호출하는 순환(RecursionError)을 원천 차단한다.
-        # watchdog 인스턴스는 property일 수 있으므로 getattr 유지 (재귀 없음).
-        gs.gate_active = bool(getattr(self, "_gate_watchdog_active", False))
-        gs.analysis_active = bool(getattr(self, "_analysis_watchdog_active", False))
-        gs.pot_retry_pending = bool(getattr(self, "_pot_retry_pending", False))
-        gs.pot_retry_url = getattr(self, "_pot_retry_url", None)
-        gs.pot_retry_done = getattr(self, "_pot_retry_done", set())
-        self._gate_state = gs
-        return gs
+        """GateState 접근 — 실제 창은 __init__에서 단일 인스턴스를 소유한다."""
+        return self._gate_state
 
     def get_current_app_state(self) -> AppState:
         """[P3b] POT 백그라운드 작업(is_busy)은 입력 잠금 사유가 아니다 — 그 역할은

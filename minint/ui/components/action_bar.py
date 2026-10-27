@@ -6,7 +6,7 @@ MainWindow Layer 2(URL 입력, 프롬프트, 디바운스 타이머, TXT 로드,
 import os
 import re
 
-from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
@@ -70,9 +70,6 @@ class ActionBarWidget(QGroupBox):
         self.style().unpolish(self)
         self.style().polish(self)
 
-        # [명시 기동] 디바운스 타이머 폐지 — stop() 호출부 호환용으로만 유지.
-        self._analyze_timer = QTimer(self)
-        self._analyze_timer.setSingleShot(True)
         # pick 표 표시 중 url_input 키 가로채기 콜백 — MainWindow가 설정/해제.
         # None이면 가로채지 않는다. (key, modifiers) -> None.
         self.pick_key_handler = None
@@ -177,31 +174,20 @@ class ActionBarWidget(QGroupBox):
             # 프로퍼티도 지워야 한다 — 남으면 validationState="invalid"
             # 규칙이 계속 매칭돼 주황 밑줄이 잔류한다 (실측).
             self.url_input.setStyleSheet(theme.INPUT_QSS)
-            for _prop in ("validationState", "validationColor",
-                          "validationWidth"):
-                self.url_input.setProperty(_prop, "")
+            self.url_input.setProperty("validationState", "")
             self.url_input.style().unpolish(self.url_input)
             self.url_input.style().polish(self.url_input)
             return
 
-        color = {
-            "valid": theme.ACCENT,
-            "partial": theme.ACCENT,
-            "invalid": theme.WARN,
-        }[status]
-        width = 2 if status == "invalid" else 1
-        # [!중요] 테마 QSS를 먼저 복원한 뒤 색만 덮어써야 :focus가 살아 있다.
+        # [!중요] 테마 QSS를 먼저 복원한 뒤 상태만 덮어써야 :focus가 살아 있다.
         self.url_input.setStyleSheet(theme.INPUT_QSS)
         self.url_input.setProperty("validationState", status)
-        self.url_input.setProperty("validationColor", color)
-        self.url_input.setProperty("validationWidth", width)
         self.url_input.style().unpolish(self.url_input)
         self.url_input.style().polish(self.url_input)
 
     def _on_text_changed(self, text: str) -> None:
         clean = text.strip()
         self.url_changed.emit(clean)
-        self._analyze_timer.stop()
 
         if not clean:
             self._set_validation_style(None)
@@ -218,7 +204,6 @@ class ActionBarWidget(QGroupBox):
             self._set_validation_style("partial")
         else:
             self._set_validation_style("invalid")
-            self._analyze_timer.stop()
 
     def _on_url_drop(self, mime_data) -> None:
         """드래그앤드롭 이벤트 처리 (.txt 파일 또는 URL)."""

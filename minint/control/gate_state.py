@@ -1,6 +1,6 @@
-"""gate_state — MainWindow에서 추출한 게이트·분석 워치독 무장/해제·POT 재시도 상태.
+"""gate_state — 분석 워치독 무장/해제와 POT 재시도 상태.
 
-[Task 4-2] MainWindow(1667행)의 게이트/분석 워치독 플래그 + POT 재시도 상태를
+[Task 4-2] MainWindow(1667행)의 분석 워치독 플래그 + POT 재시도 상태를
 통합 컨테이너로 이전 — 상태 변수 개별 초기화 금지(§6) 준수.
 
 Thin Wrapper 금지(§6) 준수: MainWindow 메서드는 이 모듈 함수에 위임하는
@@ -26,16 +26,13 @@ class AppState(str, Enum):
 
 
 class GateState:
-    """POT 게이트 + 분석 워치독 무장/해제 + POT 재시도 상태 컨테이너.
+    """분석 워치독 무장/해제 + POT 재시도 상태 컨테이너.
 
     무장/해제 동작은 메서드다 — 모듈 함수에 컨테이너를 넘기던 형태에서
     접기 (U-NOTE-GATE/C-6). Qt 무의존은 유지 (순수 컨테이너 + watchdog 추상).
     """
 
-    def __init__(self, gate_watchdog: Any, analysis_watchdog: Any):
-        # 게이트 워치독 — POT gate 대기 시간 초과 판정
-        self.gate_watchdog = gate_watchdog
-        self.gate_active = False
+    def __init__(self, analysis_watchdog: Any):
         # 분석 워치독 — AnalyzeWorker 무페이로드 하트비트 연장
         self.analysis_watchdog = analysis_watchdog
         self.analysis_active = False
@@ -43,20 +40,6 @@ class GateState:
         self.pot_retry_pending: bool = False
         self.pot_retry_url: str | None = None
         self.pot_retry_done: set[str] = set()
-
-    def start_gate(self) -> None:
-        """게이트 워치독 무장 — reset + active 플래그 설정."""
-        self.gate_watchdog.reset()
-        self.gate_active = True
-
-    def stop_gate(self) -> None:
-        """게이트 워치독 해제 — active 플래그 해제 (watchdog 인스턴스는 보존)."""
-        self.gate_active = False
-
-    def on_pot_work_tick(self) -> None:
-        """실제 POT 진행만 활성 게이트를 연장한다. 완료 후에는 재무장하지 않는다."""
-        if self.gate_active:
-            self.gate_watchdog.heartbeat()
 
     def arm_analysis(self) -> None:
         """분석 워치독 무장 — reset + active 플래그 설정."""
@@ -66,11 +49,6 @@ class GateState:
     def disarm_analysis(self) -> None:
         """분석 워치독 해제 — active 플래그 해제 (성공·실패·취소·만료 시)."""
         self.analysis_active = False
-
-    def clear_retry(self) -> None:
-        """POT 재시도 상태 초기화 — gate timeout/cancel 시 호출."""
-        self.pot_retry_pending = False
-        self.pot_retry_url = None
 
     def schedule_retry(self, url: str) -> bool:
         """봇 체크 재시도 스케줄 — URL당 1회 계약. 이미 스케줄됐으면 False."""

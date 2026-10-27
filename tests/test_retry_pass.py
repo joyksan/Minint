@@ -197,7 +197,7 @@ class TestAutoRepass:
         import time as _time
 
         from minint.core.task_model import BatchGroup
-        from minint.ui.log_console import _role_color
+        from minint.ui.log_render import _role_color
         from minint.ui.task_card_batch import batch_card_spans, render_batch_card
 
         b = BatchGroup(

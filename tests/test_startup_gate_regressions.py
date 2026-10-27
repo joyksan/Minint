@@ -526,10 +526,7 @@ class _GateFake:
         if not hasattr(self, "_gate_state"):
             from minint.control.gate_state import GateState
 
-            self._gate_state = GateState(
-                getattr(self, "_gate_watchdog", None),
-                getattr(self, "_analysis_watchdog", None),
-            )
+            self._gate_state = GateState(None)
         return self._gate_state
 
     def _startup_chain_active(self):

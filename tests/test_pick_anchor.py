@@ -149,7 +149,6 @@ class TestTaskListsOpenWithoutSpawn:
 
         other = "https://youtu.be/zzz999YYY00"
         win.action_bar.url_input.setText(other)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = other
         win.extracted_data = {
             "info": {"title": "Other"},
@@ -229,7 +228,6 @@ class TestUnmatchedErrorClearsStatus:
 
         url = "https://youtu.be/nostatus123"
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
         win.append_concise_log(
@@ -267,7 +265,6 @@ class TestPlaylistCard:
     def _analyze(self, win, url):
         win._startup_completed = True
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
 
@@ -525,7 +522,6 @@ class TestPickTargetsSurviveOpen:
         qapp.processEvents()
         # 전역 분석 세대는 B (막 추가) — A는 옛 카드다.
         win.action_bar.url_input.setText(tb.url)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = tb.url
         win.extracted_data = {"info": {}, "v_list": [], "a_list": []}
         return ta, tb
@@ -1066,7 +1062,6 @@ class TestDedup:
     def _analyze(self, win, url):
         win._startup_completed = True
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
 
@@ -1182,7 +1177,7 @@ class TestEntryAllRow:
 
     def test_all_line_colors_resolve(self) -> None:
         from minint.core.media import format_entry_table
-        from minint.ui.log_console import _role_color
+        from minint.ui.log_render import _role_color
         from minint.ui.theme import LOG_COLOR_FORMAT_ID
 
         entries = self._entries()

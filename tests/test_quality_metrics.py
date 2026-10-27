@@ -47,17 +47,17 @@ CAP_METRICS = (
 )
 # 기준선의 사본. 여기와 JSON이 함께 움직여야 통과한다 — 이중 잠금.
 RECORDED = {
-    "max_module_lines": 987,
+    "max_module_lines": 974,
     "max_func_statements": 152,
     "dead_constants": 0,
     "duplicate_functions": 0,
-    "max_composed_methods": 150,
-    "forwarder_ratio": 38.7,
+    "max_composed_methods": 145,
+    "forwarder_ratio": 37.9,
     "private_attr_cross_layer": 146,
-    "silent_pass_count": 484,
+    "silent_pass_count": 483,
     "dead_modules": 0,
     "duplicate_constants": 1,
-    "shadowed_constants": 4,
+    "shadowed_constants": 0,
     "prose_ratio_max": 55.8,
     "private_attr_assertions": 372,
     "source_grep_assertions": 23,

@@ -83,19 +83,6 @@ class MainWindowInputMixin:
             self.update_ui_state()
             return
 
-    def _on_url_drop(self, mime_data):
-        """드래그드롭된 .txt 파일 URL 자동 추출."""
-        if not mime_data.hasUrls():
-            return
-        for url in mime_data.urls():
-            path = url.toLocalFile()
-            if path.lower().endswith(".txt"):
-                self.pick_txt_from_path(path)
-                return
-            if path.startswith(("http://", "https://")):
-                self.action_bar.url_input.setText(path)
-                return
-
     def pick_txt_from_path(self, path):
         """TXT 일괄 로드 — Coordinator 위임 껍데기."""
         from minint.ui.card_action_coordinator import pick_txt_from_path

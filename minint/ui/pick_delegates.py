@@ -86,9 +86,6 @@ class MainWindowPickDelegatesMixin:
     def _task_pick_open(self, task_id: str | None):
         return self._pick_ctrl._task_pick_open(task_id)
 
-    def _refresh_batch_live(self, batch_id: str) -> bool:
-        return self._pick_ctrl._refresh_batch_live(batch_id)
-
     def _close_pick_if_anchored(self, line4_id: str | None):
         return self._pick_ctrl._close_pick_if_anchored(line4_id)
 

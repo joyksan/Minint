@@ -591,7 +591,10 @@ class TestErrorLogFormat:
             emit_error_standard,
             format_log_line_for_event,
         )
-        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.foundation.diagnostics.log_event import (
+            TUI_COLUMN_GAP,
+            TUI_HEADER_CHARS,
+        )
 
         evt = emit_error_standard("DEPS", "FFMP", "binary incompatible", "retry mirror (1/3)")
         line = format_log_line_for_event(evt)
@@ -723,7 +726,7 @@ class TestErrorLogFormat:
     def test_format_log_line_preserves_columns_on_malformed_input(self):
         """format_log_line 자체가 잘못된 입력을 견디는지 검증."""
         from minint.foundation.diagnostics.log_emitter_service import format_log_line
-        from minint.ui.log_console import TUI_HEADER_CHARS
+        from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
 
         # MSG가 비어 있지 않은 일반 라인 — 헤더 고정폭 유지
         line = format_log_line("MAIN", msg="no delimiter")
@@ -739,7 +742,10 @@ class TestErrorLogFormat:
         """헤더 고정폭 + MSG 시작 위치 불변을 단언한다 (인젝션 방어)."""
         import re
 
-        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.foundation.diagnostics.log_event import (
+            TUI_COLUMN_GAP,
+            TUI_HEADER_CHARS,
+        )
 
         # 1) 헤더 안에 구분자/공백 외 문자가 새어들면 안 된다
         header = line[:TUI_HEADER_CHARS]

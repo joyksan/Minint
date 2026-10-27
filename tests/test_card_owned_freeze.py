@@ -126,7 +126,6 @@ class TestRedundantAnalysisSkipped:
     def test_run_analysis_skips_analyzed_url(self, win, qapp, monkeypatch) -> None:
         url = "https://youtu.be/abcDEFghijk"
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = url
         win.extracted_data = {"info": {"title": "T"}, "variants": []}
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
@@ -178,7 +177,6 @@ class TestPickMenuClearsStatus:
 
         url = "https://www.youtube.com/watch?v=fmtstatus1"
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.append_concise_log(
             log_emitter.emit_event("ANAL", "RUN", "YT", "analyzing formats..."),
             True,
@@ -250,7 +248,6 @@ class TestAbortUnstuck:
         t = DownloadTask(url=url, task_id="t_aba", state=TaskState.ANALYZING)
         win.task_manager.add_task(t, auto_start=False)
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = url
         win.ctrl._set_analyzing(True)
         win._on_card_action_requested("abort", t.task_id)
@@ -277,7 +274,6 @@ class TestTimeoutSeedsNoCard:
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = url
         win.ctrl._set_analyzing(True)
         win._on_analysis_timeout()
@@ -298,7 +294,6 @@ class TestTimeoutSeedsNoCard:
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.base_anim_url = url
         win.ctrl._set_analyzing(True)
         task = next(t for t in win.task_manager.list_tasks() if t.url == url)
@@ -322,7 +317,6 @@ class TestStartFlowLeavesNoStatus:
         win.enqueue_urls_to_task_manager([url])
         qapp.processEvents()
         win.action_bar.url_input.setText(url)
-        win.action_bar._analyze_timer.stop()
         win.ctrl._set_analyzing(True)
         win.base_anim_url = url
         win.append_concise_log(

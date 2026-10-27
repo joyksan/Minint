@@ -359,7 +359,6 @@ class AnalysisAuxMixin:
                             t.transition_to(TaskState.FAILED)
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
         win.append_concise_log(
             log_emitter.emit_event(
                 "ANAL", "FAIL",

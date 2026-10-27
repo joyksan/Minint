@@ -1,7 +1,6 @@
 ### test_task_card_click.py - 카드 4행 버튼 클릭 배선 단위 테스트
 """Slice 3: 4행 S-4 버튼 클릭 → (task_id, action) 판정·배송.
 
-- `hit_button()`: 문자 오프셋 → 액션 순수 판정.
 - 실제 `mousePressEvent` 체인: 카드 시드 → C 명중 클릭 → copy 배송,
   구분자 클릭 무반응, 무반응 액션 조용히 삼킴.
 """
@@ -17,9 +16,7 @@ from minint.ui.log_console import ConciseLogConsole
 from minint.ui.log_row_view import ROW_ROLE
 from minint.ui.task_card_console import seed_task_card
 from minint.ui.task_card_text import (
-    TUI_PREFIX,
     button_zones,
-    hit_button,
     render_task_card,
 )
 
@@ -37,27 +34,6 @@ def _task(**kwargs) -> DownloadTask:
     }
     base.update(kwargs)
     return DownloadTask(**base)
-
-
-class TestHitButton:
-    def test_each_button_hit(self) -> None:
-        zones = button_zones(TaskState.READY)
-        for action, start, end in zones:
-            assert hit_button(TaskState.READY, start) == action
-            assert hit_button(TaskState.READY, end - 1) == action
-
-    def test_gaps_miss(self) -> None:
-        row = render_task_card(_task(state=TaskState.READY))[3]
-        # 파이프 1칸만 중립 — 양옆 공백은 흡수된다.
-        for i, ch in enumerate(row):
-            if ch == "|":
-                assert hit_button(TaskState.READY, i) is None
-            elif i >= len(TUI_PREFIX):
-                assert hit_button(TaskState.READY, i) is not None
-
-    def test_out_of_range_miss(self) -> None:
-        assert hit_button(TaskState.READY, -1) is None
-        assert hit_button(TaskState.READY, 10_000) is None
 
 
 def _seeded_view(task: DownloadTask):
@@ -197,8 +173,7 @@ class TestClickChain:
 
     def test_noop_click_swallowed(self, qapp) -> None:
         # DOWNLOADING의 O(options)는 무반응 — 배송 없이 소비된다.
-        # (R존 79는 offscreen 반올림 사각이라 체인 대신 도달 가능 존으로 검증.
-        #  정밀 판정은 TestHitButton이 환경 독립으로 커버한다.)
+        # (R존 79는 offscreen 반올림 사각이라 체인 대신 도달 가능 존으로 검증.)
         task = _task(state=TaskState.DOWNLOADING)
         view, console = _seeded_view(task)
         try:

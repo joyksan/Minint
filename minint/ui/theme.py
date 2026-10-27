@@ -81,24 +81,6 @@ SUCCESS = "#73DACA"          # 성공 틸 (Tokyo Night Teal)
 
 ### MainWindow 전역 스타일 (fzf border-line aesthetic)
 
-### 콘솔 로그 영역
-CONSOLE_LOG_QSS = f"""
-QTextEdit {{
-    background-color: {BG_CONSOLE};
-    color: {FG_TEXT};
-    border: 1px solid {BORDER};
-    border-radius: 0px;
-    font-size: {TUI_FONT_QSS_PX};
-    padding: 6px;
-}}
-QScrollBar:vertical {{ border: none; background: transparent; width: 6px; }}
-QScrollBar::handle:vertical {{ background: {BORDER}; min-height: 20px; border-radius: 0px; }}
-QScrollBar::handle:vertical:hover {{ background: #565F89; }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; }}
-"""
-TE_CONTENT_QSS = CONSOLE_LOG_QSS
-
-
 # [v3.12.8 BUG-4] ActionBar가 입력 유효성 색을 덮어쓸 때 되돌려놓는 QSS.
 # setStyleSheet("")는 위젯의 QSS를 통째로 지워 :focus(포커스 박스)까지 없애므로,
 # 유효성 스타일을 걸 때 반드시 이 QSS를 먼저 복원해야 한다.
@@ -192,10 +174,6 @@ QPushButton:pressed {{ background-color: #201215; }}
 QPushButton:disabled {{ background-color: #12141B; color: #565F89; border-color: #242838; }}
 """
 
-BTN_NEUTRAL_QSS = f"""QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 6px 16px; font-family: 'JetBrains Mono', monospace; font-size: {TUI_FONT_QSS_PX}; }}
-QPushButton:hover {{ background-color: {BG_HOVER}; }}
-QPushButton:disabled {{ background-color: #12141B; color: #565F89; border-color: #242838; }}
-"""
 ### 다이얼로그 QSS
 MSGBOX_QSS = f"""
 QMessageBox {{ background-color: {BG_WINDOW}; }}
@@ -211,11 +189,6 @@ DIALOG_BG_QSS = f"background-color: {BG_WINDOW}; color: {FG_TEXT}; font-size: {T
 # [v4.0.0][13] F12 상세 로그 전용. TUI와 같은 값색(LOG_COLOR_VALUE)을 쓴다.
 F12_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {LOG_COLOR_VALUE}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
 TE_CONTENT_QSS = f"background-color: {BG_CONSOLE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px;"
-DLG_GHOST_BTN_QSS = f"""
-QPushButton {{ background-color: {BG_SURFACE}; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 10px; font-size: {TUI_FONT_QSS_PX}; font-family: 'JetBrains Mono', monospace; }}
-QPushButton:hover {{ background-color: {BG_HOVER}; border-color: {ACCENT}; }}
-QPushButton:disabled {{ background-color: #12141B; color: #565F89; border-color: #242838; }}
-"""
 
 SETTINGS_SCROLL_QSS = f"""
 QScrollArea {{ background: transparent; border: none; }}
@@ -338,11 +311,6 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 """
 
 # ── 플랫 TUI 버튼 3종 (TUI_FONT_QSS_PX 일괄 매칭) ──
-BTN_EXIT_DANGER_QSS = f"""
-QPushButton {{ background-color: transparent; color: {ERROR}; border: 1px solid #5A2328; border-radius: 0px; padding: 4px 12px; font-size: {TUI_FONT_QSS_PX}; }}
-QPushButton:hover {{ background-color: #2D181C; border-color: {ERROR}; }}
-QPushButton:pressed {{ background-color: #201215; }}
-"""
 
 BTN_NEUTRAL_QSS = f"""
 QPushButton {{ background-color: transparent; color: {FG_TEXT}; border: 1px solid {BORDER}; border-radius: 0px; padding: 4px 12px; font-size: {TUI_FONT_QSS_PX}; }}

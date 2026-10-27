@@ -11,16 +11,6 @@
 from dataclasses import replace
 from typing import TypedDict, Unpack
 
-from minint.foundation.diagnostics.log_event import (  # noqa: F401 — 상동
-    TUI_COLUMN_GAP,
-    TUI_HEADER_CHARS,
-)
-from minint.ui.log_render import (
-    _line_segments,  # noqa: F401 — 상동
-    _log_line_segments,  # noqa: F401 — 상동
-    _role_color,  # noqa: F401 — 상동
-    _spans_to_segments,  # noqa: F401 — 상동
-)
 from minint.ui.log_row_view import (
     ROW_ROLE,
     LogListView,
@@ -29,9 +19,6 @@ from minint.ui.log_row_view import (
     StickyFollower,
 )
 from minint.ui.log_rows import Row, entry_to_rows
-from minint.ui.row_interact import (
-    pick_hover_pointer,  # noqa: F401 — 상동
-)
 
 RING_CAP = 4096  # 콘솔 행 링 상한 (초과분은 꼬리에서 버린다)
 

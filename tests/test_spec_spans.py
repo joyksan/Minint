@@ -98,7 +98,7 @@ def test_card_roles_cover_design():
 
 def test_card_role_colors():
     """E4 컬러맵 — 역할별 테마색 투영."""
-    from minint.ui.log_console import _spans_to_segments
+    from minint.ui.log_render import _spans_to_segments
     from minint.ui.theme import (
         LOG_COLOR_CARD_ACCENT,
         LOG_COLOR_CARD_DIM,
@@ -122,7 +122,7 @@ def test_card_role_colors():
 
 def test_render_mapping_lavenders_hyphen_id():
     """실제 렌더 매핑이 `251-0`을 강조색으로 — 문자열 역파싱 없이 (C 정정)."""
-    from minint.ui.log_console import _spans_to_segments
+    from minint.ui.log_render import _spans_to_segments
     from minint.ui.theme import LOG_COLOR_FORMAT_ID
 
     spans = format_analysis_card_spans([_v("398")], [_a("251-0")])
@@ -136,7 +136,7 @@ def test_render_mapping_lavenders_hyphen_id():
 
 def test_line_segments_prefers_spans_over_text():
     """`_line_segments`가 spans 있으면 텍스트 판정 없이 매핑만 한다."""
-    from minint.ui.log_console import _line_segments
+    from minint.ui.log_render import _line_segments
     from minint.ui.theme import LOG_COLOR_FORMAT_ID
 
     v, a = [_v("398")], [_a("251-0")]
@@ -150,7 +150,7 @@ def test_line_segments_prefers_spans_over_text():
 
 def test_dim_suffix_keeps_hue():
     """`*_dim`은 동일 hue 톤다운 — 일괄 회색 덮기가 아니다."""
-    from minint.ui.log_console import _spans_to_segments
+    from minint.ui.log_render import _spans_to_segments
 
     (plain,) = [c for _, c in _spans_to_segments([("x", "accent")])]
     (dimmed,) = [c for _, c in _spans_to_segments([("x", "accent_dim")])]

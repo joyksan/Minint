@@ -15,7 +15,7 @@
 from minint.foundation.diagnostics.log_emitter_service import format_log_line
 from minint.foundation.diagnostics.log_event import STATUSES
 from minint.infra import updater
-from minint.ui.log_console import _log_line_segments
+from minint.ui.log_render import _log_line_segments
 from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE, LOG_COLOR_WARN
 
 
@@ -292,7 +292,7 @@ class TestFirstRunProgressBar:
         from minint.infra.provisioning.verdict import State
 
         w, _connected = self._first_run_window()
-        w._start_first_run_provisioning()
+        w._startup_coord.start_first_run_provisioning(w)
         w._startup_coord.report_deps.assert_called_once_with(
             False, "first run: provisioning")
         assert w._dependency_orchestrator.begin_repair.call_args.args[0] is State.FIRST_RUN
@@ -304,7 +304,7 @@ class TestFirstRunProgressBar:
     def test_first_run_connects_upgrade_done(self):
         """[행위] 수급 완료 시 _on_upgrade_done이 연결돼야 게이트가 열린다."""
         w, connected = self._first_run_window()
-        w._start_first_run_provisioning()
+        w._startup_coord.start_first_run_provisioning(w)
         assert connected == [w._on_upgrade_done], (
             "upgrade_done 미연결 — 수급 후 게이트가 영원히 닫힌다"
         )

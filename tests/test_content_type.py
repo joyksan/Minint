@@ -513,7 +513,7 @@ class TestStreamedDisplayKind:
     def test_streamed_roles_mapped(self):
         import re
 
-        from minint.ui.log_console import _role_color
+        from minint.ui.log_render import _role_color
         from minint.ui.theme import KIND_ROLE, LOG_COLOR_KIND_STREAMED
 
         assert re.fullmatch(r"#[0-9a-fA-F]{6}", LOG_COLOR_KIND_STREAMED)

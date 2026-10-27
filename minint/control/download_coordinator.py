@@ -571,7 +571,6 @@ class DownloadCoordinator:
                         )
                     except Exception:  # noqa: BLE001
                         t.state = TaskState.FAILED if _to_failed else TaskState.FINISHED
-                    win.task_manager.task_state_changed.emit(t.task_id, t.state)
                     closed_tasks.append(t)
         # [TaskCard] 종료 카드는 히스토리로 굳힌다 — 멤버는 단일 마감,
         # 배치는 부모 카드 1장으로 (가드: 미시드 무시).

@@ -1,7 +1,7 @@
 """ENTRY shorts 종류 — 탭 소속 승격 + 주황 역할."""
 from minint.core.media import format_entry_table
 from minint.pipeline.classifier_service import ItemClassifier
-from minint.ui.log_console import _spans_to_segments
+from minint.ui.log_render import _spans_to_segments
 from minint.ui.theme import LOG_COLOR_KIND_SHORTS
 
 

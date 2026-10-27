@@ -254,10 +254,6 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
                 win.append(stamped, is_status)
             except (AttributeError, RuntimeError):
                 pass
-    # 버퍼 미보유 대역(_FakeMain 등) 호환: 기존 _mirror_full_log 오버라이드 경유.
-    _mirror_compat = getattr(type(self), "_mirror_full_log", None)
-    if buf is None and callable(_mirror_compat):
-        pass  # 위 폴백에서 이미 처리
 
 
 def _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg: str | None = None):

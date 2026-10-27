@@ -127,7 +127,6 @@ def _reap_one_main_window(win) -> None:
     # 1. stray spawn 차단 — 펜딩 디바운스가 teardown 펌핑에 발화 금지.
     for timer in (
         getattr(win, "analyze_timer", None),
-        getattr(getattr(win, "action_bar", None), "_analyze_timer", None),
     ):
         try:
             if timer is not None:

@@ -17,7 +17,7 @@
 
 from minint.core.media import format_analysis_card_spans
 from minint.foundation.diagnostics.log_event import TUI_HEADER_CHARS
-from minint.ui.log_console import _line_segments
+from minint.ui.log_render import _line_segments
 from minint.ui.theme import LOG_COLOR_FORMAT_ID, LOG_COLOR_VALUE
 
 

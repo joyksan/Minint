@@ -66,7 +66,6 @@ class TestRealWorkerOverlap:
             with lock:
                 seen.append((kwargs.get("component_id"), kwargs.get("is_progress")))
 
-        finished = []
         with (
             patch.object(downloader._td, "expand_targets", lambda c: c.targets),
             patch.object(downloader._td, "download_target", fake_download_target),
@@ -74,7 +73,6 @@ class TestRealWorkerOverlap:
             patch.object(downloader.raw_log, "raw", capture),
         ):
             tm = _ready_tm(tmp_path, max_concurrent=2)
-            tm.all_tasks_finished.connect(lambda: finished.append(True))
             tm.add_task(_ready_task("https://youtu.be/real_0", "t0"))
             tm.add_task(_ready_task("https://youtu.be/real_1", "t1"))
             ok = _pump_until(qapp, lambda: tm.running_count == 0)
@@ -93,7 +91,6 @@ class TestRealWorkerOverlap:
         assert "dl_task_t1" in slots, f"t1 슬롯 무: {sorted(slots)}"
         assert tm.get_task("t0").state == TaskState.FINISHED
         assert tm.get_task("t1").state == TaskState.FINISHED
-        assert finished == [True]
 
     def test_abort_kills_only_its_worker(self, qapp, tmp_path) -> None:
         from minint.pipeline import progress_emitter_service as _pe

@@ -86,7 +86,6 @@ class DownloadStarter:
                             t.gated = True
                     except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
                         pass
-                    win.task_manager.task_state_changed.emit(t.task_id, TaskState.DOWNLOADING)
                     started_tasks.append(t)
                     self._emit_dl_start(t)
             started_task = started_tasks[0] if started_tasks else None

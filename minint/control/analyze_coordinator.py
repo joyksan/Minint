@@ -394,16 +394,6 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # 가드로 막는다.
         if getattr(getattr(win.ctrl, "state", None), "analyzing", False):
             return
-        # [이중 기동 차단 — 확정 진입] 보류 중인 디바운스 에코를 죽인다.
-        # Enter(즉시)+타이머(지연) 2경로가 같은 URL을 두 번 돌리면 TUI는
-        # 깜빡이고 F12는 append-only라 2줄이 영구 남는다. 소비(drop)로는
-        # TUI만 가려질 뿐 발행 자체를 막지 못한다. 확정된 여기서 끈다.
-        try:
-            _tm = getattr(getattr(win, "action_bar", None), "_analyze_timer", None)
-            if _tm is not None:
-                _tm.stop()
-        except Exception:  # noqa: BLE001, S110 — 타이머 정지 실패 무시
-            pass
         # [v3.13.0 BUG-25 · 큐 경계 정책 — 단일 신호]
         #
         # [사용자 확정] "중요한 건 사용자 url 입력이 아니라, url 분석의 실제
@@ -508,8 +498,6 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                         t.transition_to(TaskState.ANALYZING)
                     except Exception:  # noqa: BLE001
                         t.state = TaskState.ANALYZING
-                    if hasattr(win, "task_manager"):
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.ANALYZING)
         # [Per-task Log] 방금 만든 카드의 분석 원문은 그 카드로 간다.
         # 시작줄도 카드에 귀속시킨다 — 분석 단계 로그의 주인은 카드다.
         _tid = tasks[0].task_id if tasks else ""
@@ -727,7 +715,6 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                             t.transition_to(TaskState.FAILED)
                         except InvalidStateTransitionError:
                             t.state = TaskState.FAILED
-                        win.task_manager.task_state_changed.emit(t.task_id, TaskState.FAILED)
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
         win._close_pick()

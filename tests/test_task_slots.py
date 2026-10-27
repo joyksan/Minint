@@ -15,7 +15,7 @@ from PySide6.QtCore import QObject, Signal
 from minint.control.task_manager import TaskManager
 from minint.core.task_model import DownloadTask
 from minint.pipeline import progress_emitter_service as pe
-from minint.ui.log_console import _role_color
+from minint.ui.log_render import _role_color
 from minint.ui.theme import LOG_COLOR_INFO
 
 

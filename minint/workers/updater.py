@@ -228,7 +228,7 @@ class UpdateWorker(QThread):
         # 첫 실행은 "장애"가 아니라 "예정된 수급"이므로(모든 gate=REBUILD),
         # "deps fail" 경고가 TUI에 찍히는 것을 방지한다.
         # MainWindow._on_update_check_done에서 is_first_run() 체크 후
-        # _start_first_run_provisioning()으로 분기하므로, 첫 실행 시
+        # _startup_coord.start_first_run_provisioning()으로 분기하므로, 첫 실행 시
         # deps_failed 신호 자체가 불필요하다.
         # [v3.13.0] 게이트는 **verdict**로 닫는다 — status 문자열이 아니다.
         #   block(미설치) + rebuild(재구성 필요) 모두 입력을 막는다.

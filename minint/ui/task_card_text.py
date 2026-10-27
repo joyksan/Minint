@@ -87,11 +87,6 @@ def _single_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]
     return (toggle_glyph(state), "R", "/", "L", "C", fifth, "X")
 
 
-def render_buttons(state: TaskState, pick_open: bool = False) -> str:
-    """4행 버튼 문자열 — 전 상태 동일 슬롯 순서, " | " 구분 (접두 없음)."""
-    return BUTTON_SEP.join(_single_labels(state, pick_open))
-
-
 def _l4_labels(state: TaskState, pick_open: bool = False) -> tuple[str, ...]:
     """L4 슬롯 — 선두만 `>` (P 토글 유지)."""
     labels = _single_labels(state, pick_open)
@@ -129,10 +124,6 @@ def _button_role(action: str, hovered: bool, pick_open: bool = False) -> str:
     if pick_open and action == "save":
         return "pick_sel"
     return "info"
-
-def hit_button(state: TaskState, offset: int, pick_open: bool = False) -> str | None:
-    """문자 오프셋 → 액션. 버튼 밖이면 None."""
-    return _hit(button_zones(state, pick_open), offset)
 
 
 def _hit(
@@ -535,14 +526,6 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     return codecs, fmt
 
 
-def _spec_codecs(task: DownloadTask) -> str:
-    """L2 코덱 문자열 (표시용 합본)."""
-    codecs, fmt = _spec_parts(task)
-    if fmt:
-        return f"{codecs} {fmt}" if codecs else fmt
-    return codecs
-
-
 # [D8] 실패 폴백 — error_msg 없으면 상태어 (빈 상태어 금지).
 # _failure_reason 삭제 — 분기 대신 데이터 테이블. 사유는 분류 코드나
 # 액션 힌트여야 한다 (상태어 자기자신 중복 금지).
@@ -694,8 +677,7 @@ def _line2_full(task: DownloadTask) -> str:
 def spec_for_task(task: DownloadTask):
     """CardSpec 조립 (M4) — M5 확장의 계약 객체.
 
-    fields는 l2_segments 단일 출처 (label+role). actions는 M5 (L4는
-    클릭 geometry 때문에 render_buttons 유지).
+    fields는 l2_segments 단일 출처 (label+role). actions는 M5.
     """
     from minint.cards.render import l3_mode
     from minint.cards.spec import CardField, CardSpec

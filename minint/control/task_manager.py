@@ -45,12 +45,6 @@ class TaskManager(QObject):
     """다중 다운로드 워커 풀 및 큐 관리 오케스트레이터."""
 
     # UI / View 연동용 Qt 시그널
-    task_added = Signal(object)              # (task: DownloadTask)
-    task_removed = Signal(str)               # (task_id: str)
-    task_state_changed = Signal(str, object) # (task_id: str, new_state: TaskState)
-    task_progress = Signal(str, dict)        # (task_id: str, payload: dict)
-    task_finished = Signal(str, int, int)    # (task_id: str, success: int, fail: int)
-    all_tasks_finished = Signal()             # 큐와 실행 풀이 모두 비었을 때 방출
     analysis_adopted = Signal(str)            # (task_id) 분석 귀속+READY — 뷰는 구독으로 반응 (G-2a)
 
     def __init__(
@@ -212,7 +206,6 @@ class TaskManager(QObject):
             if tid in self._tasks:
                 self.abort_task(tid)
                 self._tasks.pop(tid, None)
-                self.task_removed.emit(tid)
         return True
 
     def batch_of_task(self, task_id: str) -> BatchGroup | None:
@@ -234,7 +227,6 @@ class TaskManager(QObject):
             return task.task_id
 
         self._tasks[task.task_id] = task
-        self.task_added.emit(task)
 
         if auto_start and task.state in (TaskState.QUEUED, TaskState.READY):
             if task.task_id not in self._queue:
@@ -251,7 +243,6 @@ class TaskManager(QObject):
         self.abort_task(task_id)
         self._tasks.pop(task_id, None)
         self._batch_member.pop(task_id, None)
-        self.task_removed.emit(task_id)
         return True
 
     # ── 태스크 제어 API ───────────────────────────────────────
@@ -273,7 +264,6 @@ class TaskManager(QObject):
                     task.transition_to(TaskState.READY)
                 except InvalidStateTransitionError:
                     task.state = TaskState.READY
-                self.task_state_changed.emit(task_id, TaskState.READY)
             self._queue.append(task_id)
 
         self._pump_queue()
@@ -344,7 +334,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.ABORTED)
             except InvalidStateTransitionError:
                 task.state = TaskState.ABORTED
-            self.task_state_changed.emit(task_id, TaskState.ABORTED)
 
         # 4) 빈 슬롯 확보로 다음 대기 작업 펌프
         self._pump_queue()
@@ -384,7 +373,6 @@ class TaskManager(QObject):
             task.transition_to(TaskState.PAUSED)
         except InvalidStateTransitionError:
             task.state = TaskState.PAUSED
-        self.task_state_changed.emit(task_id, TaskState.PAUSED)
 
         self._pump_queue()
         return True
@@ -399,7 +387,6 @@ class TaskManager(QObject):
             task.transition_to(TaskState.READY)
         except InvalidStateTransitionError:
             task.state = TaskState.READY
-        self.task_state_changed.emit(task_id, TaskState.READY)
 
         if task_id not in self._queue:
             self._queue.append(task_id)
@@ -426,7 +413,6 @@ class TaskManager(QObject):
         task.skipped = False
         task.error_msg = ""
         task.update_progress(0.0, "", "")
-        self.task_state_changed.emit(task_id, TaskState.READY)
 
         if task_id not in self._queue:
             self._queue.append(task_id)
@@ -451,13 +437,6 @@ class TaskManager(QObject):
         if file_name and not task.file_path:
             task.file_path = file_name
 
-        payload = {
-            "percent": task.progress_pct,
-            "speed": task.speed,
-            "eta": task.eta,
-            "file_name": file_name or task.file_path,
-        }
-        self.task_progress.emit(task_id, payload)
 
     def adopt_analysis_result(self, url: str, *, info: dict | None = None,
                               variants: list | None = None, platform: str = "",
@@ -513,7 +492,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.READY)
             except InvalidStateTransitionError:
                 task.state = TaskState.READY
-            self.task_state_changed.emit(task.task_id, TaskState.READY)
         self.analysis_adopted.emit(task.task_id)
         return task.task_id
 
@@ -534,7 +512,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.FINISHED)
             except InvalidStateTransitionError:
                 task.state = TaskState.FINISHED
-            self.task_state_changed.emit(task_id, TaskState.FINISHED)
             # [안1] 완료 키 영속 — 재시작 후 중복방지 + 히스토리.
             try:
                 from minint.core.download_archive import get_archive
@@ -578,7 +555,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.FINISHED)
             except InvalidStateTransitionError:
                 task.state = TaskState.FINISHED
-            self.task_state_changed.emit(task_id, TaskState.FINISHED)
             # [안1] 완료 키 영속 — 재시작 후 중복방지 + 히스토리.
             try:
                 from minint.core.download_archive import get_archive
@@ -616,7 +592,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.FAILED)
             except InvalidStateTransitionError:
                 task.state = TaskState.FAILED
-            self.task_state_changed.emit(task_id, TaskState.FAILED)
         return task
 
     def absorb_tick_progress(self, task_id: str, *, pct: float,
@@ -639,7 +614,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.DOWNLOADING)
             except Exception:  # noqa: BLE001 — 전이 실패 시 강제
                 task.state = TaskState.DOWNLOADING
-            self.task_state_changed.emit(task_id, TaskState.DOWNLOADING)
         # [구 단계 계승] hook 구조 제목 — 미분석 태스크 1행이 여기서 채워진다
         title_arrived = bool(title and not task.title)
         if title_arrived:
@@ -686,7 +660,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.FAILED)
             except InvalidStateTransitionError:
                 task.state = TaskState.FAILED
-            self.task_state_changed.emit(task_id, TaskState.FAILED)
         return task
 
     # ── 내부 스케줄러 및 워커 수명주기 ───────────────────────
@@ -712,7 +685,6 @@ class TaskManager(QObject):
             task.transition_to(TaskState.DOWNLOADING)
         except InvalidStateTransitionError:
             task.state = TaskState.DOWNLOADING
-        self.task_state_changed.emit(task.task_id, TaskState.DOWNLOADING)
 
         bridge = _TaskWorkerBridge(self)
         self._bridges[task.task_id] = bridge
@@ -758,7 +730,6 @@ class TaskManager(QObject):
                 task.transition_to(TaskState.FAILED)
             except InvalidStateTransitionError:
                 task.state = TaskState.FAILED
-            self.task_state_changed.emit(task.task_id, TaskState.FAILED)
             self._pump_queue()
 
     def _on_worker_finished(self, task_id: str, success_count: int, fail_count: int) -> None:
@@ -781,14 +752,9 @@ class TaskManager(QObject):
                 task.transition_to(new_state)
             except InvalidStateTransitionError:
                 task.state = new_state
-            self.task_state_changed.emit(task_id, task.state)
 
-        self.task_finished.emit(task_id, success_count, fail_count)
 
         self._pump_queue()
-
-        if not self._workers and not self._queue:
-            self.all_tasks_finished.emit()
 
     def _cleanup_zombies(self) -> None:
         """실행이 종료된 좀비 워커들을 컬렉션에서 회수한다."""

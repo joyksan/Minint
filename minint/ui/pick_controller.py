@@ -448,31 +448,6 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 out.append(ln)
         return out
 
-    def _refresh_batch_live(self, batch_id: str) -> bool:
-        win = self.win
-        """생방송 배치 갱신 — [sav]/[lst] 보존 (틱이 표를 덮지 않는다).
-
-        틱·일시중지·재시도 경로가 pick_open 기본값(False)으로 고치면
-        열린 표와 버튼 행이 어긋나 클릭이 죽는다 (실측). 소유 배치의
-        표 상태를 읽어 그대로 다시 그린다.
-        """
-        try:
-            tm = getattr(win, "task_manager", None)
-            if tm is None:
-                return False
-            batch = tm.get_batch(batch_id)
-            if batch is None:
-                return False
-            from minint.ui.task_card_console import refresh_batch_card
-
-            refresh_batch_card(
-                win.console, batch, tm.batch_members(batch_id),
-                pick_open=self._batch_pick_open(batch_id),
-            )
-            return True
-        except Exception:  # noqa: BLE001 — 갱신 실패 무시
-            return False
-
     def _batch_for_source_url(self, url: str):
         win = self.win
         """입력 URL의 소유 목록 배치 — Start 확장용 (playlist/page만).

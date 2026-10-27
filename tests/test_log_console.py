@@ -21,7 +21,7 @@ def _parts(line):
       [12:]  MSG
     MSG가 없으면 빈 문자열을 돌려준다(컬럼 생략은 설계상).
     """
-    from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+    from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
 
     scope = line[0:9].strip()
     tail = line[TUI_HEADER_CHARS + TUI_COLUMN_GAP:]
@@ -160,7 +160,7 @@ def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
 
 def test_dead_string_branches_render_neutral():
     """R4: 사망 분기(`[v]`, `| 용량:`) 삭제 — 발행자 0건, 중립 폴백."""
-    from minint.ui.log_console import _line_segments
+    from minint.ui.log_render import _line_segments
     from minint.ui.theme import LOG_COLOR_VALUE
 
     assert _line_segments("[v] PO Token ok", False) == [
@@ -171,7 +171,7 @@ def test_dead_string_branches_render_neutral():
 
 def test_pick_hover_pointer_matrix(qapp):
     """호버 포인터 — ENTRY 체크박스만, 포맷 표는 데이터행 전체."""
-    from minint.ui.log_console import pick_hover_pointer
+    from minint.ui.row_interact import pick_hover_pointer
 
     assert pick_hover_pointer(3, 3, True) is True
     assert pick_hover_pointer(3, 10, True) is False  # 제목 — I빔
@@ -287,7 +287,7 @@ class TestTagVocabulary:
             format_log_line_for_event,
         )
         from minint.foundation.diagnostics.log_event import LogEvent
-        from minint.ui.log_console import _line_segments
+        from minint.ui.log_render import _line_segments
         from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_YOUTUBE
         e = LogEvent(stage="DL", status="FAIL", scope="YT",
                      msg="download failed", is_error=True)
@@ -303,7 +303,7 @@ class TestTagVocabulary:
             format_log_line_for_event,
         )
         from minint.foundation.diagnostics.log_event import LogEvent
-        from minint.ui.log_console import _line_segments
+        from minint.ui.log_render import _line_segments
         from minint.ui.theme import LOG_COLOR_WARN
         e = LogEvent(stage="DEPS", status="WARN", scope="YT",
                      msg="restoring...", degraded=True)
@@ -314,7 +314,7 @@ class TestTagVocabulary:
 
     def test_error_spans_remap_keeps_tag(self):
         """spans 경로 에러줄 — 태그 span 유지, 나머지 빨강."""
-        from minint.ui.log_console import _line_segments
+        from minint.ui.log_render import _line_segments
         from minint.ui.theme import LOG_COLOR_ERROR, LOG_COLOR_TAG_CHZZK
         spans = [("CHZZK   ", "tag_chzzk"), ("clip.mp4", "value")]
         segs = _line_segments("CHZZK    clip.mp4", True, False,
@@ -394,7 +394,7 @@ class TestProgressLineSpansPreservation:
         assert [t for t, _c in rows[0].spans] == [t for t, _r in done_spans]
 
     def test_progress_bar_segment_colors_with_mint_head(self):
-        from minint.ui.log_console import _line_segments
+        from minint.ui.log_render import _line_segments
         from minint.ui.theme import (
             LOG_COLOR_BAR_EMPTY,
             LOG_COLOR_BAR_FILLED,

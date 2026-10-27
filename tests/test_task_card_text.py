@@ -23,11 +23,14 @@ from minint.ui.task_card_text import (
     card_spans,
     display_id,
     noop_actions,
-    render_buttons,
     render_task_card,
     toggle_action,
     toggle_glyph,
 )
+
+
+def _l4_text(state: TaskState, pick_open: bool = False) -> str:
+    return render_task_card(_task(state=state), pick_open)[3][len(TUI_PREFIX):]
 
 
 def _task(**kwargs) -> DownloadTask:
@@ -487,15 +490,15 @@ class TestToggle:
 
 class TestButtonsRow:
     def test_ready_row(self) -> None:
-        assert render_buttons(TaskState.READY) == "» | R | / | L | C | O | X"
+        assert _l4_text(TaskState.READY) == "> | R | / | L | C | O | X"
 
     def test_downloading_row(self) -> None:
-        assert render_buttons(TaskState.DOWNLOADING) == "P | R | / | L | C | O | X"
+        assert _l4_text(TaskState.DOWNLOADING) == "P | R | / | L | C | O | X"
 
     def test_finished_paused_failed_rows(self) -> None:
-        expected = "» | R | / | L | C | O | X"
+        expected = "> | R | / | L | C | O | X"
         for st in (TaskState.FINISHED, TaskState.PAUSED, TaskState.FAILED):
-            assert render_buttons(st) == expected
+            assert _l4_text(st) == expected
 
 
 class TestButtonZones:
@@ -692,7 +695,7 @@ class TestS4Labels:
         assert toggle_glyph(TaskState.READY) == "»"
 
     def test_pick_open_swaps_o_to_s(self) -> None:
-        assert render_buttons(TaskState.READY, True) == "» | R | / | L | C | S | X"
+        assert _l4_text(TaskState.READY, True) == "> | R | / | L | C | S | X"
 
 
 class TestRightEdge:
@@ -700,15 +703,16 @@ class TestRightEdge:
 
     def test_buttons_width_constant(self) -> None:
         for st in TaskState:
-            assert len(render_buttons(st)) == 25
-            assert len(render_buttons(st, True)) == 25
+            assert len(_l4_text(st)) == 25
+            assert len(_l4_text(st, True)) == 25
 
     def test_l4_buttons_at_head(self) -> None:
         for st in TaskState:
             t = _task(state=st, progress_pct=38.0, speed="1.0 MB/s")
             l4 = render_task_card(t)[3]
             assert l4.startswith(TUI_PREFIX)
-            assert l4[len(TUI_PREFIX):] == render_buttons(st).replace("»", ">", 1) if "»" in render_buttons(st) else l4[len(TUI_PREFIX):] == render_buttons(st)
+            first = "P" if st == TaskState.DOWNLOADING else ">"
+            assert l4[len(TUI_PREFIX):].startswith(first)
 
     def test_l2_alert_right_edge(self) -> None:
         t = _task(state=TaskState.FAILED, error_msg="HTTP 403")
@@ -744,13 +748,12 @@ class TestHoverSpans:
 
     def test_sav_toggle_labels_and_save_zone(self) -> None:
         from minint.core.task_model import TaskState as _ST
-        from minint.ui.task_card_text import hit_button
 
         row = render_task_card(_task(state=_ST.READY), True)[3]
         assert " | S | " in row and " | O | " not in row
         zones = button_zones(_ST.READY, True)
         idx = next(i for i, (a, _s, _e) in enumerate(zones) if a == "save")
-        assert hit_button(_ST.READY, zones[idx][1], True) == "save"
+        assert zones[idx][0] == "save"
         assert render_task_card(_task(state=_ST.READY))[3] != row
 
     def test_sav_persistent_mint_and_abort_red_hover(self) -> None:

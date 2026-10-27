@@ -225,24 +225,6 @@ class MainWindowLifecycleMixin:
                     ),
                     to_tui=False,
                 )
-            # [스레드 경계] 종료 전 러닝 QThread 회수 — 좀비 분석 워커/기동 워커가
-            # 살아있으면 Qt가 "QThread: Destroyed while thread is still running"
-            # 경고와 함께 종료 크래시를 낼 수 있다. terminate 금지 원칙 유지,
-            # 짧은 wait만 시도 (워커들은 취소 플래그로 자연 종료를 약속받는다).
-            for w in list(getattr(self, "_zombie_workers", []) or []):
-                if w is not None and w.isRunning():
-                    w.wait(1500)
-                    if w.isRunning():
-                        raw_log.raw(
-                            "shutdown",
-                            LogEvent(
-                                stage="SYS",
-                                status="WARN",
-                                msg="shutdown: orphaned analyze worker (1.5s) — forcing exit",
-                                is_error=False,
-                            ),
-                            to_tui=False,
-                        )
             # POTManager가 서버/워커 정리 담당
             self._pot_manager.cancel()
 

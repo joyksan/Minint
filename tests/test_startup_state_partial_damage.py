@@ -13,7 +13,7 @@
     HealthAuditor는 `install_path` **하나**만 본다. yt-dlp는 패키지이므로
     install_path = "yt-dlp" 디렉터리는 여전히 존재하고 0바이트도 아니다
     → HEALTHY. 따라서 startup_state()는 READY를 돌려주고
-    `_start_repair_provisioning()`은 영영 불리지 않는다.
+    수리용 provisioning 경로는 영영 불리지 않는다.
 
     판정 SSOT가 두 개(verdict.classify / HealthAuditor)로 갈라진 것이
     플랜 [10] Phase 2가 "StartupStateResolver를 단일 정책 진입점으로 둔다"

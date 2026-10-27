@@ -200,7 +200,6 @@ class TestPickStatusCleanup:
         win.show()
         win._startup_completed = True
         win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
-        win.action_bar._analyze_timer.stop()
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
         monkeypatch.setattr(
             win.ctrl, "spawn_analyzer",
@@ -260,7 +259,6 @@ class TestPickStatusCleanup:
         qapp.processEvents()
         assert "analyzing formats" in "\n".join(win.console.text_lines())
         win.action_bar.url_input.setText("https://youtu.be/aaa111BBB22")
-        win.action_bar._analyze_timer.stop()
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
         monkeypatch.setattr(
             win.ctrl, "spawn_analyzer",

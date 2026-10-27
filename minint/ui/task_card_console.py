@@ -148,18 +148,6 @@ def finalize_batch_card(
     ])
 
 
-def refresh_batch_for(console, task_manager, batch_id: str) -> bool:
-    """배치 카드 갱신 — 배치·멤버 조회 후 재조판. 성공 시 True."""
-    try:
-        batch = task_manager.get_batch(batch_id)
-        if batch is None:
-            return False
-        refresh_batch_card(console, batch, task_manager.batch_members(batch_id))
-        return True
-    except Exception:  # noqa: BLE001 — 갱신 실패 무시
-        return False
-
-
 def task_id_from_slot(component_id: str | None) -> str | None:
     """슬롯 ID → 소유 태스크 ID. 귀속 불가면 None."""
     cid = str(component_id or "")

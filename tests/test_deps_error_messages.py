@@ -57,7 +57,10 @@ class TestDepsTuiStaysShort:
         line = _tui_text(log_error.summarize(raw, fallback=ErrorCode.SETUP_FAILED))
         # 컬럼 헤더 + 구분 슬롯을 뺀 MSG 구간 기준.
         # MSG 시작점은 상수로 계산해 다음 헤더 폭 변경 때 어긋나지 않게 한다.
-        from minint.ui.log_console import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+        from minint.foundation.diagnostics.log_event import (
+            TUI_COLUMN_GAP,
+            TUI_HEADER_CHARS,
+        )
 
         msg_start = TUI_HEADER_CHARS + TUI_COLUMN_GAP
         msg = line[msg_start:] if len(line) > msg_start else line
