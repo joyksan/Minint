@@ -47,6 +47,33 @@ def test_unknown_freshness_is_degraded_but_ready():
     assert state.can_emit_ready()
 
 
+def test_ready_contract_matrix_is_independent_of_freshness():
+    """[P4-3] deps×upgrade×pot 행렬은 오프라인(UNKNOWN)에서도 동일하다."""
+    rows = [
+        (False, False, False, False),
+        (False, False, True, False),
+        (False, True, False, False),
+        (False, True, True, False),
+        (True, False, False, False),
+        (True, False, True, False),
+        (True, True, False, False),
+        (True, True, True, True),
+    ]
+    for freshness in ("fresh", "unknown"):
+        for deps_ok, pot_ready, upgrade_done, expected in rows:
+            state = ProvisioningState()
+            state.set_deps(deps_ok)
+            state.set_upgrade(upgrade_done)
+            state.set_pot("ready" if pot_ready else "standby", ready=pot_ready)
+            state.set_freshness(freshness)
+            assert state.can_emit_ready() is expected, (
+                freshness,
+                deps_ok,
+                pot_ready,
+                upgrade_done,
+            )
+
+
 def test_set_pot_preserves_known_status():
     state = ProvisioningState()
     state.set_pot("standby")
