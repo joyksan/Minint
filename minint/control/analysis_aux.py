@@ -12,6 +12,7 @@ from minint.core.url_normalizer import normalize_target_url
 from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 
 
 class AnalysisAuxMixin:
@@ -21,10 +22,8 @@ class AnalysisAuxMixin:
         """[Watchdog] 분석 스폰 1회 무장 — 이후 만료 판정은 폴링이 담당한다."""
         win = self.win
         win._ensure_gate_state().arm_analysis()
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.arm_analysis_watchdog:24"):
             win._analysis_tick_nm = None
-        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
-            pass
         try:
             import time as _time
 
@@ -54,16 +53,12 @@ class AnalysisAuxMixin:
         url = win.action_bar.url_input.text().strip()
         # [정규 링크 재시도] 입력 폼 드리프트 방지 — 기존 정규화로 해소한
         # 링크로 스케줄한다 (매칭 폴백 없음).
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.maybe_retry_analysis:57"):
             _norm = normalize_target_url(url)
             if _rlink_stripped := (_norm or "").strip():
                 url = _rlink_stripped
-                try:
+                with guard(Boundary.UI_SLOT, "analysis_aux.maybe_retry_analysis:61"):
                     win.action_bar.url_input.setText(url)
-                except Exception:  # noqa: BLE001, S110 — 입력 반영 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 원문 유지
-            pass
         if not gs.schedule_retry(url):
             return False
         # [F12 전용] 재시도 안내는 카드·FAIL 요약이 맡는다 — TUI 중복 방지.
@@ -123,12 +118,10 @@ class AnalysisAuxMixin:
         시드가 있는 분기는 여기서 먼저 치우고 시드가 카드만 쓴다.
         """
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.clear_analysis_status_later:126"):
             clear = getattr(getattr(win, "console", None), "clear_status_line", None)
             if callable(clear):
                 clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
 
     def _hud_anchor(self, console) -> str:
@@ -257,16 +250,12 @@ class AnalysisAuxMixin:
     def clear_analysis_progress_slot(self) -> None:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.clear_analysis_progress_slot:260"):
             win._analysis_tick_nm = None
-        except Exception:  # noqa: BLE001, S110 — 보관 초기화 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.clear_analysis_progress_slot:264"):
             remove = getattr(getattr(win, "console", None), "remove_component", None)
             if callable(remove):
                 remove("analysis-progress")
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
 
     def poll_watchdogs(self):
@@ -294,7 +283,7 @@ class AnalysisAuxMixin:
         except Exception:  # noqa: BLE001 — 조회 실패 시 침묵
             _on, _t0 = False, None
         if _on and _t0 is not None:
-            try:
+            with guard(Boundary.UI_SLOT, "analysis_aux.poll_watchdogs:297"):
                 import time as _time
 
                 from minint.foundation.diagnostics import log_emitter_service as _le
@@ -309,8 +298,6 @@ class AnalysisAuxMixin:
                     is_status=True)
                 _raw.raw("analyze", _ev, component_id="analysis-progress",
                          is_progress=True)
-            except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
-                pass
 
     def on_analysis_timeout(self):
         """[Watchdog] 분석 무응답 — 워커를 유기하고 FAIL로 마감한다.
@@ -328,19 +315,15 @@ class AnalysisAuxMixin:
         win._pick_targets = []
         win.ctrl._set_picking(False)
         win._clear_pick_key_handler()
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.on_analysis_timeout:331"):
             _clear = getattr(win, "_clear_analysis_progress_slot", None)
             if callable(_clear):
                 _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다 (카드·FAIL줄 고아 방지).
-        try:
+        with guard(Boundary.UI_SLOT, "analysis_aux.on_analysis_timeout:338"):
             _cs = getattr(getattr(win, "console", None), "clear_status_line", None)
             if callable(_cs):
                 _cs()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         win.update_ui_state()
         # [P1] 타임아웃은 카드 없이 — 매칭 태스크를 FAILED로 닫고 bare
         # 1줄이 말한다. 비정상 분석에서 카드를 만들지 않는다 (ID L1 노출·
