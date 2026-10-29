@@ -15,6 +15,47 @@ def _provision_hud(win: Any):
     return win.analyze_coord
 
 
+def _refresh_batch(win: Any, batch) -> None:
+    """배치 카드와 엔트리 미니바를 같은 멤버 스냅샷으로 갱신한다."""
+    from minint.ui.task_card_console import refresh_batch_card
+
+    members = win.task_manager.batch_members(batch.batch_id)
+    refresh_batch_card(
+        win.console,
+        batch,
+        members,
+        pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
+    )
+    win._pick_ctrl.refresh_entry_minibar(batch, members)
+
+
+def _refresh_task(win: Any, task) -> None:
+    from minint.ui.task_card_console import refresh_task_card
+
+    refresh_task_card(
+        win.console,
+        task,
+        pick_open=win._pick_ctrl._task_pick_open(task.task_id),
+    )
+
+
+def _refresh_absorbed(win: Any, task, task_id: str, *, bar_only: bool = False) -> None:
+    """흡수된 태스크를 배치 카드 또는 단일 카드/게이지로 제자리 갱신한다."""
+    batch = win.task_manager.batch_of_task(task_id)
+    if batch is not None:
+        _refresh_batch(win, batch)
+    elif bar_only:
+        from minint.ui.task_card_console import update_task_bar
+
+        update_task_bar(
+            win.console,
+            task,
+            pick_open=win._pick_ctrl._task_pick_open(task.task_id),
+        )
+    else:
+        _refresh_task(win, task)
+
+
 class ConciseRenderService:
     """concise 렌더 소유 — 합성 (win 참조)."""
 
@@ -60,30 +101,14 @@ class ConciseRenderService:
                 and str(getattr(event, "status", "") or "") == "SKIP"):
             # [스킵 흡수] 멤버 스킵은 조용히 FINISHED+skipped로 — 카드 꼬리가
             # 셈한다. 매칭 없으면 기존대로 인쇄한다.
-            from minint.ui.task_card_console import (
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
+            from minint.ui.task_card_console import task_id_from_slot
 
             _sk_tid = task_id_from_slot(getattr(event, "component_id", None))
             _sk_task = win.task_manager.absorb_skip(_sk_tid) \
                 if _sk_tid is not None else None
             if _sk_task is not None:
                 with guard(Boundary.UI_SLOT, "concise_render.render_concise:75"):
-                    _sk_batch = win.task_manager.batch_of_task(_sk_tid)
-                    if _sk_batch is not None:
-                        refresh_batch_card(
-                            win.console, _sk_batch,
-                            win.task_manager.batch_members(_sk_batch.batch_id),
-                            pick_open=win._pick_ctrl._batch_pick_open(_sk_batch.batch_id),
-                        )
-                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:83"):
-                            win._pick_ctrl.refresh_entry_minibar(
-                                _sk_batch, win.task_manager.batch_members(_sk_batch.batch_id))
-                    else:
-                        refresh_task_card(win.console, _sk_task,
-                                        pick_open=win._pick_ctrl._task_pick_open(_sk_task.task_id))
+                    _refresh_absorbed(win, _sk_task, _sk_tid)
                 return None
         if (hasattr(win, "task_manager")
                 and not getattr(event, "is_progress", False)
@@ -91,11 +116,7 @@ class ConciseRenderService:
             # [완료 흡수] 멤버 1건 성공은 조용히 FINISHED로 — 카드 [n/N]이
             # 전진한다. 없으면 배치 끝까지 [1/N] 고착 (실측). 스킵과 달리
             # skipped 플래그는 세우지 않는다. 매칭 없으면 기존대로 인쇄.
-            from minint.ui.task_card_console import (
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
+            from minint.ui.task_card_console import task_id_from_slot
 
             _dn_tid = task_id_from_slot(getattr(event, "component_id", None))
             _dn_task = win.task_manager.absorb_done(
@@ -104,19 +125,7 @@ class ConciseRenderService:
             ) if _dn_tid is not None else None
             if _dn_task is not None:
                 with guard(Boundary.UI_SLOT, "concise_render.render_concise:112"):
-                    _dn_batch = win.task_manager.batch_of_task(_dn_tid)
-                    if _dn_batch is not None:
-                        refresh_batch_card(
-                            win.console, _dn_batch,
-                            win.task_manager.batch_members(_dn_batch.batch_id),
-                            pick_open=win._pick_ctrl._batch_pick_open(_dn_batch.batch_id),
-                        )
-                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:120"):
-                            win._pick_ctrl.refresh_entry_minibar(
-                                _dn_batch, win.task_manager.batch_members(_dn_batch.batch_id))
-                    else:
-                        refresh_task_card(win.console, _dn_task,
-                                        pick_open=win._pick_ctrl._task_pick_open(_dn_task.task_id))
+                    _refresh_absorbed(win, _dn_task, _dn_tid)
                 return None
         if (hasattr(win, "task_manager")
                 and not getattr(event, "is_progress", False)
@@ -125,11 +134,7 @@ class ConciseRenderService:
             # [실패 흡수] 귀속 실패는 조용히 FAILED로 — 카드가 DOWNLOADING에
             # 고착되지 않는다. 원인 코드도 함께 기록한다 (L3 표시용).
             # 매칭 없으면 기존대로 인쇄한다 (일반 결론줄 보존).
-            from minint.ui.task_card_console import (
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
+            from minint.ui.task_card_console import task_id_from_slot
 
             _fl_tid = task_id_from_slot(getattr(event, "component_id", None))
             try:
@@ -142,27 +147,12 @@ class ConciseRenderService:
             ) if _fl_tid is not None else None
             if _fl_task is not None:
                 with guard(Boundary.UI_SLOT, "concise_render.render_concise:154"):
-                    _fl_batch = win.task_manager.batch_of_task(_fl_tid)
-                    if _fl_batch is not None:
-                        refresh_batch_card(
-                            win.console, _fl_batch,
-                            win.task_manager.batch_members(_fl_batch.batch_id),
-                            pick_open=win._pick_ctrl._batch_pick_open(_fl_batch.batch_id),
-                        )
-                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:162"):
-                            win._pick_ctrl.refresh_entry_minibar(
-                                _fl_batch, win.task_manager.batch_members(_fl_batch.batch_id))
-                    else:
-                        refresh_task_card(win.console, _fl_task,
-                                        pick_open=win._pick_ctrl._task_pick_open(_fl_task.task_id))
+                    _refresh_absorbed(win, _fl_task, _fl_tid)
                 return None
         if hasattr(win, "task_manager") and getattr(event, "is_progress", False):
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
-                refresh_batch_card,
-                refresh_task_card,
                 task_id_from_slot,
-                update_task_bar,
             )
 
             # [좀비 틱 차단] enrich (n/N)은 raw 버스(지연)와 결과 신호(즉시)의
@@ -213,26 +203,8 @@ class ConciseRenderService:
                         return _lm.render_concise(win, event, is_status, is_error)
                     task, title_arrived = _abs
                     with guard(Boundary.UI_SLOT, "concise_render.render_concise:231"):
-                        batch = win.task_manager.batch_of_task(tid)
-                        if batch is not None:
-                            _members = win.task_manager.batch_members(batch.batch_id)
-                            refresh_batch_card(
-                                win.console,
-                                batch,
-                                _members,
-                                pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
-                            )
-                            with guard(Boundary.UI_SLOT, "concise_render.render_concise:241"):
-                                win._pick_ctrl.refresh_entry_minibar(batch, _members)
-                        elif title_arrived:
-                            refresh_task_card(
-                                win.console, task,
-                                pick_open=win._pick_ctrl._task_pick_open(task.task_id),
-                            )
-                        else:
-                            update_task_bar(
-                                win.console, task,
-                                pick_open=win._pick_ctrl._task_pick_open(task.task_id))
+                        _refresh_absorbed(
+                            win, task, tid, bar_only=not title_arrived)
                 else:
                     # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
                     # 문자열 파싱으로 값을 뽑지 않는다 (§12-48).
@@ -250,22 +222,7 @@ class ConciseRenderService:
                     if task is None:
                         return _lm.render_concise(win, event, is_status, is_error)
                     with guard(Boundary.UI_SLOT, "concise_render.render_concise:272"):
-                        batch = win.task_manager.batch_of_task(tid)
-                        if batch is not None:
-                            _members = win.task_manager.batch_members(batch.batch_id)
-                            refresh_batch_card(
-                                win.console,
-                                batch,
-                                _members,
-                                pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
-                            )
-                            with guard(Boundary.UI_SLOT, "concise_render.render_concise:282"):
-                                win._pick_ctrl.refresh_entry_minibar(batch, _members)
-                        else:
-                            refresh_task_card(
-                                win.console, task,
-                                pick_open=win._pick_ctrl._task_pick_open(task.task_id),
-                            )
+                        _refresh_absorbed(win, task, tid)
                 return None
             bid = batch_id_from_slot(cid)
             if bid is not None:
@@ -273,12 +230,7 @@ class ConciseRenderService:
                 with guard(Boundary.UI_SLOT, "concise_render.render_concise:297"):
                     batch = win.task_manager.get_batch(bid)
                     if batch is not None:
-                        refresh_batch_card(
-                            win.console,
-                            batch,
-                            win.task_manager.batch_members(bid),
-                            pick_open=win._pick_ctrl._batch_pick_open(bid),
-                        )
+                        _refresh_batch(win, batch)
                 return None
 
         return _lm.render_concise(win, event, is_status, is_error)
