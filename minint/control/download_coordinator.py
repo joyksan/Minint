@@ -74,6 +74,42 @@ def _tasks_for_urls(win, targets) -> list:
     return out
 
 
+def _download_ctx(win):
+    """현재 다운로드 워커의 진행 컨텍스트 — 없으면 None."""
+    with guard(Boundary.NETWORK, "download_coordinator._download_ctx:78"):
+        worker = getattr(getattr(win, "ctrl", None), "worker_dl", None)
+        return getattr(worker, "_ctx", None)
+
+
+def _ctx_snapshot(ctx) -> tuple:
+    """abort/pause가 동결할 진행 스냅샷 — 조회 실패는 0/빈값으로 둔다."""
+    pct = 0.0
+    speed = ""
+    title = ""
+    total = 0
+    live_step = 0
+    if ctx is not None:
+        try:
+            pct = float(getattr(ctx, "_last_pct", 0.0) or 0.0)
+        except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
+            pct = 0.0
+        speed = str(getattr(ctx, "_last_speed", "") or "")
+        title = str(getattr(ctx, "_last_title", "") or "")
+        try:
+            total = int(getattr(ctx, "total_count", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 단일
+            total = 0
+        try:
+            live_step = int(getattr(ctx, "_live_tick_step", 0) or 0)
+        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD
+            live_step = 0
+    try:
+        is_live = bool(getattr(ctx, "is_live_hint", False) or live_step > 0)
+    except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로
+        is_live = False
+    return pct, speed, title, total, live_step, is_live
+
+
 class DownloadCoordinator:
     """다운로드 수명주기 및 오케스트레이션 Coordinator (Seam G-1)."""
 
@@ -287,31 +323,9 @@ class DownloadCoordinator:
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
             _epoch = 0
 
-        _pct = 0.0
-        _speed = ""
-        _title = ""
-        _total = 0
-        _is_live = False
-        _live_step = 0
-        with guard(Boundary.NETWORK, "download_coordinator.abort_download:290"):
-            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            if _ctx is not None:
-                try:
-                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
-                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
-                    _pct = 0.0
-                _speed = str(getattr(_ctx, "_last_speed", "") or "")
-                _title = str(getattr(_ctx, "_last_title", "") or "")
-                try:
-                    _total = int(getattr(_ctx, "total_count", 0) or 0)
-                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
-                    _total = 0
-                _live_step = int(getattr(_ctx, "_live_tick_step", 0) or 0)
-                _is_live = bool(
-                    getattr(_ctx, "is_live_hint", False)
-                    or _live_step > 0
-                )
+        _pct, _speed, _title, _total, _live_step, _is_live = _ctx_snapshot(
+            _download_ctx(win)
+        )
 
         if _is_live:
             from minint.foundation.diagnostics.log_emitter_service import (
@@ -376,26 +390,13 @@ class DownloadCoordinator:
             return
         if not win.ctrl.running:
             return
-        try:
-            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            _step = int(getattr(_ctx, "_live_tick_step", 0) or 0) \
-                if _ctx is not None else 0
-            _live = bool(
-                (getattr(_ctx, "is_live_hint", False)
-                 if _ctx is not None else False)
-                or _step > 0
-            )
-        except Exception:  # noqa: BLE001 — 판정 실패 시 VOD 경로(안전측)
-            _live = False
-        if _live:
+        if _ctx_snapshot(_download_ctx(win))[5]:
             win.abort_download()
             return
         win.ctrl.request_pause()
         win.state.download.last_paused = True
         # [v4.0.0 TaskCard] 태스크 소유는 위에서 처리済み — 여기는 구 경로만.
         # 동결줄 규칙 동일: 태스크 소유면 카드가 동결줄을 가지므로 epoch 동결 생략.
-        _task_owned = False
         from minint.foundation.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
@@ -406,24 +407,9 @@ class DownloadCoordinator:
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
             _epoch = 0
 
-        _pct = 0.0
-        _speed = ""
-        _title = ""
-        _total = 0
-        with guard(Boundary.NETWORK, "download_coordinator.pause_download:409"):
-            _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
-            _ctx = getattr(_w, "_ctx", None)
-            if _ctx is not None:
-                try:
-                    _pct = float(getattr(_ctx, "_last_pct", 0.0) or 0.0)
-                except Exception:  # noqa: BLE001 — 기록 실패 시 0 동결
-                    _pct = 0.0
-                _speed = str(getattr(_ctx, "_last_speed", "") or "")
-                _title = str(getattr(_ctx, "_last_title", "") or "")
-                try:
-                    _total = int(getattr(_ctx, "total_count", 0) or 0)
-                except Exception:  # noqa: BLE001 — 판정 실패 시 단일
-                    _total = 0
+        _pct, _speed, _title, _total, _live_step, _is_live = _ctx_snapshot(
+            _download_ctx(win)
+        )
         _pct = max(0.0, min(_pct, 100.0))
         _msg = "paused"
         if _title.strip() and _total > 1:
