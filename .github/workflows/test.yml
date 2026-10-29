@@ -125,7 +125,15 @@ jobs:
             echo "$bad_ui_imports"
             exit 1
           fi
-          echo "계층 역참조 검사 통과 (core -> infra, 하위 계층 -> ui 위반 0건)"
+
+          echo "=== control -> ui 역참조 검사 ==="
+          bad_control_ui=$(git grep -n 'from minint\.ui' -- minint/control/ || true)
+          if [ -n "$bad_control_ui" ]; then
+            echo "::error::control 계층에서 ui 패키지를 직접 역참조하는 위반 발견:"
+            echo "$bad_control_ui"
+            exit 1
+          fi
+          echo "계층 역참조 검사 통과 (core -> infra, 하위 계층/control -> ui 위반 0건)"
 
       - name: 모듈 크기 상한선 검사 (ADR-LOC Soft Warning)
         run: |
@@ -182,6 +190,11 @@ jobs:
             libxcb-cursor0
 
       - run: uv sync --frozen --locked --group dev
+
+      # 아키텍처 스코어보드 — 수치는 test_quality_metrics.py가 래칫으로
+      # 실패시키지만, CI 로그에도 현재 값을 남겨 후퇴를 바로 보이게 한다.
+      - name: Architecture scoreboard
+        run: uv run python scripts/quality_metrics.py
 
       - name: pytest
         env:
