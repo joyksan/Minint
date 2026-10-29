@@ -43,6 +43,14 @@ def _is_valid_url(url) -> bool:
     return any(host == d or host.endswith("." + d) for d in _KNOWN_DOMAINS)
 
 
+def _emit_bus_event(event_name: str, **kwargs) -> None:
+    """버스 이벤트 발행 단일 경로 — 이름은 event_bus의 공개 타입이다."""
+    with guard(Boundary.UI_SLOT, "controller._emit_bus_event:46"):
+        from minint.core import event_bus as _bus_mod
+
+        _bus_mod.emit(getattr(_bus_mod, event_name)(**kwargs))
+
+
 class MediaController(QObject):
     """다운로드 + 분석 세션의 상태 머신과 생명주기를 통치하는 완벽한 컨트롤러.
 
@@ -217,41 +225,23 @@ class MediaController(QObject):
 
     @staticmethod
     def _emit_bus_analyze_result(payload) -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_result:222"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.AnalyzeResult(
-                payload=dict(payload or {})
-            ))
+        _emit_bus_event("AnalyzeResult", payload=dict(payload or {}))
 
     @staticmethod
     def _emit_bus_analyze_error(error) -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_error:233"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.AnalyzeError(error=error))
+        _emit_bus_event("AnalyzeError", error=error)
 
     @staticmethod
     def _emit_bus_analyze_activity() -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_activity:242"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.AnalyzeActivity())
+        _emit_bus_event("AnalyzeActivity")
 
     @staticmethod
     def _emit_bus_heal_started(component) -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_heal_started:251"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.HealStarted(
-                component=str(component or "")))
+        _emit_bus_event("HealStarted", component=str(component or ""))
 
     @staticmethod
     def _emit_bus_heal_finished() -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_heal_finished:261"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.HealFinished())
+        _emit_bus_event("HealFinished")
 
     def _terminate_analyzer(self):
         """분석 워커 유기 — 협력 종료만, 대기·terminate 금지 (좀비 패턴).
@@ -477,12 +467,11 @@ class MediaController(QObject):
 
     @staticmethod
     def _emit_bus_download_finished(success_count, fail_count) -> None:
-        with guard(Boundary.UI_SLOT, "controller._emit_bus_download_finished:520"):
-            from minint.core import event_bus as _bus_mod
-
-            _bus_mod.emit(_bus_mod.DownloadFinished(
-                success_count=int(success_count), fail_count=int(fail_count)
-            ))
+        _emit_bus_event(
+            "DownloadFinished",
+            success_count=int(success_count),
+            fail_count=int(fail_count),
+        )
 
     def begin_download(self):
         self._set_running(True)
