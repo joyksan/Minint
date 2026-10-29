@@ -22,6 +22,7 @@ from minint.core.url_normalizer import (
 from minint.foundation.diagnostics import error_log_handler as log_error
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 
 
 class AnalyzeCoordinator(AnalysisAuxMixin):
@@ -43,12 +44,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                 True,
             )
             # 다이얼로그는 뷰(win) 소유 — control→ui import 금지 (layering).
-            try:
+            with guard(Boundary.UI_SLOT, "analyze_coordinator.preflight_deps_check:46"):
                 _show = getattr(win, "_show_deps_missing_notice", None)
                 if callable(_show):
                     _show(missing)
-            except Exception:  # noqa: BLE001, S110 — 다이얼로그 표시 실패는 deps 게이트만 유지
-                pass
             return False
         self._recheck_updates_if_unknown()
         return True
@@ -132,7 +131,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         태스크가 그 사이 제거됐으면 조용히 끝낸다.
         """
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.seed_task_card_later:135"):
             if not hasattr(win, "task_manager"):
                 return
             task = win.task_manager.get_task(task_id)
@@ -141,8 +140,6 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             from minint.control.card_events import emit_card
 
             emit_card("seed", task_id=task.task_id)
-        except Exception:  # noqa: BLE001, S110 — 시드 실패 무시
-            pass
 
     def is_url_analyzed(self, url: str | None = None) -> bool:
         """현재 URL이 성공적으로 분석 완료되어 유효한 메타데이터를 보유하는지 검증."""
@@ -214,12 +211,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         from minint.foundation.diagnostics.log_event import LogEvent
 
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.stop_analysis_anim:217"):
             _clear = getattr(win, "_clear_analysis_progress_slot", None)
             if callable(_clear):
                 _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         if not ok:
             return
 
@@ -345,12 +340,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # 구 마감줄이 그 자리를 덮는 대신 카드 시드가 잇는다 — 플리처럼
         # 시드가 없는 분기도 있으므로 여기서 직접 예약한다. 버스 큐 뒤에
         # 붙여 순서 보장 (카드 시드와 같은 singleShot(0) 계약).
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.stop_analysis_anim:348"):
             from PySide6.QtCore import QTimer
 
             QTimer.singleShot(0, win._clear_analysis_status_later)
-        except Exception:  # noqa: BLE001, S110 — 정리 예약 실패 무시
-            pass
 
     def run_analysis(self):
         """[Seam G-2] 분석 기동 단일 진입점 — 디바운스·가드·시드·스폰."""
@@ -366,15 +359,13 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             # [에코 차단] 재기입이 textChanged를 쏴 디바운스 타이머를 다시
             # 걸면 같은 URL이 2회 돈다. 시그널을 잠그고 쓴다 (검증 스타일은
             # 이미 valid라 손해 없음).
-            try:
+            with guard(Boundary.UI_SLOT, "analyze_coordinator.run_analysis:369"):
                 _inp = win.action_bar.url_input
                 _inp.blockSignals(True)
                 try:
                     _inp.setText(url)
                 finally:
                     _inp.blockSignals(False)
-            except Exception:  # noqa: BLE001, S110 — 재기입 실패 시 기존 텍스트로 진행
-                pass
         if not win._preflight_deps_check():
             return
         # [v4.0.0 카드 단일화] 이미 분석된 URL은 재분석하지 않는다.
@@ -420,11 +411,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # [P4] 직전 실패 블록 제거 — 새 분석이 오면 FAIL 줄은 덮어쓴다.
         # 구분자 삽입보다 먼저 (구분자에서 멈추므로). 큐 경계 개행은 유지.
         # F12는 별도 저장이라 유지.
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.run_analysis:423"):
             if hasattr(win, "console") and hasattr(win.console, "drop_trailing_failures"):
                 win.console.drop_trailing_failures()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패가 기동을 막지 않음
-            pass
         # [배치 절단 — 사용자 확정 2026-10-10] 새 분석이 오면 도는 배치는
         # 끊는다. URL 재입력인데 이전 배치가 계속 돌면 슬롯이 뒤섞인다
         # (실측: 44% 바 위에 새 카드가 붙고 옛 워커가 살아남음).
@@ -434,18 +423,14 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # (기존 `downloading` attr 검사는 존재하지 않는 속성이라 항상
         # False였다 — running으로 본다.)
         if getattr(getattr(win, "ctrl", None), "running", False):
-            try:
+            with guard(Boundary.UI_SLOT, "analyze_coordinator.run_analysis:437"):
                 win.abort_download()
-            except Exception:  # noqa: BLE001, S110 — 절단 실패 무시
-                pass
         # [pick 상태줄 정리] 대체된 pick 분석의 죽은 줄을 치운다 —
         # 새 씨드는 슬롯이라 상태줄을 덮지 못한다.
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.run_analysis:443"):
             _cs = getattr(getattr(win, "console", None), "clear_status_line", None)
             if callable(_cs):
                 _cs()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         win.add_concise_task_separator()
         # [실측 수정 3] 새 분석은 낡은 표를 치운다 — 단일 종료점.
         # 결과 도착 시 update_data로 갈아끼우는 것과 별개로, 기동 시점에
@@ -507,13 +492,11 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # 안에 준비돼 1회차 폐기를 없앤다. ready/busy면 무손상 스킵, 실패해도
         # 분석은 계속 가고 봇체크→게이트 폴백이 받는다. 체인 무손상.
         # 치지직은 PO가 없어 예열하지 않는다.
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.run_analysis:510"):
             _pm = getattr(win, "_pot_manager", None)
             if (_pm is not None and win._platform_of_url(url) == "YT"
                     and not _pm.is_ready() and not _pm.is_busy()):
                 _pm.ensure_ready("gate")
-        except Exception:  # noqa: BLE001, S110 — 예열 실패는 폴백에 위임
-            pass
         win.update_ui_state()
 
     # HUD 블록 — 브랜드 헤더 바로 아래. 스탬프는 HUD **위**에 쌓인다 (T-C15).
@@ -616,10 +599,8 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         이미 제거됨. 확정 시 source는 입력창 원문(읽기전용 잠금 중이라 불변).
         """
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator._open_batch_entry:619"):
             win._entry_batch_id = None
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
         from minint.pipeline.classifier_service import ItemClassifier
 
         win._open_entry({"is_playlist": True, "entries": [
@@ -658,14 +639,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                         from minint.control.card_events import emit_card
 
                         emit_card("remove", task_id=t.task_id)
-                        try:
+                        with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:661"):
                             win._remove_owned_spec_line("task", t.task_id)
-                        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                            pass
-                        try:
+                        with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:665"):
                             win.task_manager.remove_task(t.task_id)
-                        except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-                            pass
             win._close_pick()
             win.stop_analysis_anim(ok=False)
             win.update_ui_state()
@@ -685,12 +662,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             # 시드를 거치지 않으므로 후속줄(공백 거터)이면 브랜드가 없다.
             _g_ev = log_emitter.emit_event("ANAL", "FAIL", _platform, err.summary())
             _g_ev.is_continuation = False
-            try:
+            with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:688"):
                 clear = getattr(getattr(win, "console", None), "clear_status_line", None)
                 if callable(clear):
                     clear()
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
             win.append_concise_log(_g_ev, False, True)
             return
 
@@ -730,12 +705,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             _err_ev.is_continuation = True
             _err_ev.degraded = True
             _err_ev.component_id = "analysis-error"
-            try:
+            with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:733"):
                 clear = getattr(getattr(win, "console", None), "clear_status_line", None)
                 if callable(clear):
                     clear()
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
             win.append_concise_log(_err_ev, False, False)
             if err.detail:
                 raw_log.raw("anal-error", err.detail, to_tui=False)
@@ -748,12 +721,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         _err_ev.task_id = self._analysis_task_id() or None
         _err_ev.lifecycle = True
         # [pick 상태줄 정리] 죽은 analyzing 줄을 치운다.
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:751"):
             clear = getattr(getattr(win, "console", None), "clear_status_line", None)
             if callable(clear):
                 clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         # 실패는 항상 TUI bare 요약 1줄 — 카드 시드가 없으므로 분기 없다.
         win.append_concise_log(
             _err_ev,
@@ -829,17 +800,15 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                 except Exception:  # noqa: BLE001
                     tab = ""
                 # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
-                try:
+                with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:832"):
                     for t in list(win.task_manager.list_tasks()):
                         if not t.url or not url:
                             continue
                         if same_target(t.url, url):
                             _removed_ids.append(t.task_id)
                             win.task_manager.remove_task(t.task_id)
-                except Exception:  # noqa: BLE001, S110
-                    pass
                 # [중복 배치 방지] 같은 목록 ID·페이지 키는 새로 만들지 않는다.
-                try:
+                with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:842"):
                     _dup = None
                     if _is_pl:
                         try:
@@ -878,8 +847,6 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                     if _dup is not None:
                         win.update_ui_state()
                         return
-                except Exception:  # noqa: BLE001, S110 — 검사 실패 시 생성 계속
-                    pass
                 title = str(info.get("title") or data.get("title") or url)
                 try:
                     platform = str(
@@ -890,19 +857,17 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                 except Exception:  # noqa: BLE001
                     platform = ""
                 # 목록 URL 태스크 제거 — 배치 헤드가 대신한다.
-                try:
+                with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:893"):
                     for t in list(win.task_manager.list_tasks()):
                         if not t.url or not url:
                             continue
                         if same_target(t.url, url):
                             win.task_manager.remove_task(t.task_id)
-                except Exception:  # noqa: BLE001, S110
-                    pass
                 # [목록 배치 헤드] 멤버 없이 배치만 — 표시 SSOT.
                 # 멤버 태스크는 다운로드 기동 때 만든다.
                 from minint.control.card_events import emit_card
 
-                try:
+                with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:905"):
                     bid = win.task_manager.create_batch(
                         [],
                         title=title,
@@ -920,12 +885,8 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                     # [Per-task Log] 모은 분석 원문을 배치 카드로 인계한다 —
                     # 여기서 인계하지 않으면 방금 본 목록의 근거가 사라진다.
                     for _old in _removed_ids:
-                        try:
+                        with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:923"):
                             win.task_logs.adopt(_old, f"batch:{bid}")
-                        except Exception:  # noqa: BLE001, S110 — 인계 실패 무시
-                            pass
-                except Exception:  # noqa: BLE001, S110
-                    pass
             win.update_ui_state()
             return
         if getattr(win, "_pick_pending", False):
@@ -934,12 +895,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             win.update_ui_state()
             return
         # [세대 혼합 방지] pick 표 동기화는 view 헬퍼가 맡는다 (X-1b).
-        try:
+        with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:937"):
             _refresh = getattr(win, "_refresh_entry_picker", None)
             if callable(_refresh):
                 _refresh(data)
-        except Exception:  # noqa: BLE001, S110 — 표 갱신 실패가 카드를 막지 않음
-            pass
         win.stop_analysis_anim()
         self.ensure_pot_for_info(data.get("info"))
         win.update_ui_state()
