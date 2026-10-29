@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from minint.control import integrity_notice as notice
 from minint.infra import payload_manifest as pm
 
@@ -136,34 +134,49 @@ class TestEvidenceGoesToF12:
 class TestStartupWiring:
     """기동 경로에 검증이 실제 연결돼 있다 — 형식만 있고 안 불리면 죽은 코드."""
 
-    def test_main_window_calls_integrity_check(self):
-        """MainWindow이 검증 훅을 등록한다."""
-        from minint.ui import main_window
-
-        src = Path(main_window.__file__).read_text(encoding="utf-8")
-        assert "_verify_payload_integrity" in src, (
-            "MainWindow이 무결성 검증을 호출하지 않는다"
+    def test_integrity_signal_reaches_view(self, win, monkeypatch):
+        """기동 코디네이터의 신호가 View의 검증 훅까지 도달한다."""
+        calls = []
+        coord = win._startup_coord
+        monkeypatch.setattr(
+            coord, "verify_payload_integrity", lambda w: calls.append(w)
         )
 
-    def test_check_is_deferred_off_init_path(self):
-        """검증은 __init__ 동기 호출이 아니라 타이머로 — 기동 프레임을 막지 않는다.
+        coord.integrity_check_due.emit()
 
-        [이유] 동기 호출하면 22ms 검사가 기동 프레임을 막는다. Qt 이벤트
-        루프가 __init__ 중에는 안 도는 것도 고려해, 타이머로 미룬다.
-        [v4.0.0 Phase 2] 타이머 소유가 StartupCoordinator로 이관됐다.
-        MainWindow는 `integrity_check_due` 신호를 받아 검증한다.
-        """
-        from minint.control import startup_coordinator
-        from minint.ui import main_window
+        assert calls == [win]
 
-        coord_src = Path(startup_coordinator.__file__).read_text(encoding="utf-8")
-        assert "QTimer.singleShot(_INTEGRITY_CHECK_DELAY_MS" in coord_src, (
-            "검증을 비동기로 미루지 않았다 — 기동 프레임 블로킹"
-        )
-        src = Path(main_window.__file__).read_text(encoding="utf-8")
-        assert "integrity_check_due.connect(self._verify_payload_integrity)" in src, (
-            "View가 무결성 검증 신호를 구독하지 않는다"
-        )
+    def test_check_is_deferred_off_init_path(self, qapp, monkeypatch):
+        """검증은 __init__ 동기 호출이 아니라 타이머로 — 기동 프레임을 막지 않는다."""
+        from types import SimpleNamespace
+
+        from minint.control import startup_coordinator as sc
+
+        delays = []
+
+        class _Timer:
+            def __init__(self, parent=None):
+                self.timeout = SimpleNamespace(connect=lambda fn: None)
+
+            def setInterval(self, ms):
+                pass
+
+            def start(self):
+                pass
+
+            def stop(self):
+                pass
+
+            @staticmethod
+            def singleShot(ms, fn):
+                delays.append(ms)
+
+        monkeypatch.setattr(sc, "QTimer", _Timer)
+        coord = sc.StartupCoordinator(pot_coordinator=object())
+        coord.begin_startup()
+
+        assert sc._INTEGRITY_CHECK_DELAY_MS in delays
+        assert sc._UPDATE_CHECK_DELAY_MS in delays
 
     def test_integrity_failure_does_not_kill_app(self, monkeypatch):
         """[행위] 검증기 예외가 앱을 죽이지 않는다 — 조용히 귀환."""

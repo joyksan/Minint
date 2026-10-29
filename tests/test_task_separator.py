@@ -12,7 +12,6 @@ v3.12.7에서 둘을 일치시켰다 — 호출은 판별 없이 항상 하고,
   4. 다운로드 없이 분석만 끝나도 분기한다
   5. 멱등 — 직전이 이미 구분자면 중복 삽입하지 않는다
 """
-import inspect
 import os
 import sys
 
@@ -327,20 +326,18 @@ class TestQueueBoundaryPolicy:
         """
         from minint.control import analyze_coordinator as ac
         from minint.ui import main_window as mw
+        from tests.source_ast import call_names, count_calls, function_node, parse_path
 
-        with open(ac.__file__, encoding="utf-8") as f:
-            csrc = f.read()
-        with open(mw.__file__, encoding="utf-8") as f:
-            msrc = f.read()
+        coord_tree = parse_path(ac.__file__)
         # [Seam G-2] 기동 본체는 coordinator — 단일 원점은 그곳 1곳이다.
-        assert csrc.count("add_concise_task_separator()") == 1, (
+        assert count_calls(coord_tree, "add_concise_task_separator") == 1, (
             "큐 경계 호출이 여러 곳이다 — 단일 신호 계약 위반"
         )
-        assert msrc.count("self.add_concise_task_separator()") == 0, (
+        assert count_calls(parse_path(mw.__file__), "add_concise_task_separator") == 0, (
             "구 원점이 잔류 — 이동 미완"
         )
-        run_src = inspect.getsource(ac.AnalyzeCoordinator.run_analysis)
-        assert "add_concise_task_separator()" in run_src, (
+        run = function_node(coord_tree, "run_analysis")
+        assert "add_concise_task_separator" in call_names(run), (
             "분석 기동에서 개행이 없다 — 큐 경계의 출발점"
         )
 

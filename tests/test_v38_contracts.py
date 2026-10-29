@@ -8,6 +8,7 @@
 3. Hyper-Minimalist TUI: 중간 임시 스트림(.fNNN) 은닉 + 최종 결과물 1줄 (Task 5-2).
 4. FAIL 단일 출력: target_downloader는 즉시 TUI 발행하지 않는다 (Task 4-3).
 """
+import ast
 import os
 import re
 import sys
@@ -57,29 +58,57 @@ class TestEnvironmentIsolation:
         # [F-MIGRATE-PROV 축소] is_portable은 리프 직접 import로만 쓴다 (파사드 미수록).
 
     def test_components_has_no_path_probe_or_pkg_manager(self):
-        src = _read("minint/infra/components_registry.py")
-        assert "shutil.which(" not in src
+        from tests.source_ast import (
+            call_arg_strings_by_call,
+            call_names,
+            imported_from,
+            parse_path,
+        )
+
+        tree = parse_path("minint/infra/components_registry.py")
+        assert "shutil.which" not in call_names(tree)
+        assert "which" not in imported_from(tree, "shutil")
         # OS 패키지 매니저 '실행 인자' 철폐 (서술 문구는 허용)
-        assert '"brew", "install"' not in src
-        assert '"apt-get"' not in src
-        assert '"pacman"' not in src
+        args = call_arg_strings_by_call(tree)
+        assert not any({"brew", "install"} <= values for values in args)
+        assert not any(values & {"apt-get", "pacman"} for values in args)
 
     def test_updater_has_no_path_probe(self):
-        assert "shutil.which(" not in _read("minint/infra/updater.py")
+        from tests.source_ast import call_names, imported_from, parse_path
+
+        tree = parse_path("minint/infra/updater.py")
+        assert "shutil.which" not in call_names(tree)
+        assert "which" not in imported_from(tree, "shutil")
 
     def test_client_opts_ffmpeg_is_isolated(self):
-        src = _read("minint/core/client_opts.py")
-        assert "shutil.which(" not in src
+        from tests.source_ast import (
+            attribute_names,
+            imported_names,
+            name_ids,
+            parse_path,
+        )
+
+        tree = parse_path("minint/core/client_opts.py")
         # [A-4] 해석은 파이프라인이 주입 — core는 infra를 모른다.
-        assert "ffmpeg_exe" not in src
+        names = name_ids(tree) | attribute_names(tree) | imported_names(tree)
+        assert "ffmpeg_exe" not in names
         from minint.pipeline.dl_context import resolve_ffmpeg_location
 
         assert callable(resolve_ffmpeg_location)
 
     def test_pot_server_npm_is_isolated(self):
-        src = _read("minint/infra/pot_server_service.py")
-        assert "shutil.which(" not in src
-        assert "npm_exe" in src
+        from tests.source_ast import (
+            attribute_names,
+            call_names,
+            imported_names,
+            name_ids,
+            parse_path,
+        )
+
+        tree = parse_path("minint/infra/pot_server_service.py")
+        assert "shutil.which" not in call_names(tree)
+        names = name_ids(tree) | attribute_names(tree) | imported_names(tree)
+        assert "npm_exe" in names
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS Homebrew bottle test")
     def test_ffmpeg_exe_returns_none_without_cache(self, monkeypatch, tmp_path):
@@ -122,14 +151,20 @@ class TestLayer3PotReadiness:
     """Task 2 — Layer 3는 워커 안전 인프라 호출만 사용 (POTManager.instance 부재)."""
 
     def test_no_pot_manager_instance_dependency(self):
-        import pathlib
-        pkg_dir = pathlib.Path("minint/pipeline/target_downloader")
+        from tests.source_ast import call_names, imported_modules, parse_path
+
+        pkg_dir = Path("minint/pipeline/target_downloader")
         for py_file in pkg_dir.glob("*.py"):
-            src = py_file.read_text(encoding="utf-8")
+            tree = parse_path(py_file)
             # 존재하지 않는 API '호출문' 및 뷰 소유 QObject import 금지
             # (독스트링의 이력 서술은 허용 — 실제 호출 형태만 차단)
-            assert "= POTManager.instance()" not in src, f"Found in {py_file}"
-            assert "from minint.control.pot_manager import" not in src, f"Found in {py_file}"
+            assert "POTManager.instance" not in call_names(tree), f"Found in {py_file}"
+            modules = imported_modules(tree)
+            assert not any(
+                module == "minint.control.pot_manager"
+                or module.startswith("minint.control.pot_manager.")
+                for module in modules
+            ), f"Found in {py_file}"
 
     def test_ensure_pot_ready_short_circuits_on_live_server(self, monkeypatch):
         ctx = _FakeCtx()
@@ -266,18 +301,19 @@ class TestFailSingleEmission:
         assert err.detail == "bot block"
 
     def test_finalizer_is_the_single_emitter(self):
-        src = _read("minint/pipeline/finalizer_handler.py")
-        assert "emit_err" in src and "to_tui=True" in src
+        from tests.source_ast import has_call_keyword, parse_path
+
+        tree = parse_path("minint/pipeline/finalizer_handler.py")
+        assert has_call_keyword(tree, "raw", "to_tui", True)
 
 
 class TestAnalyzeErrorResetAndCookiePopup:
     """Task 4-2/4-4 — 잔여 데이터 초기화 + 멤버십/연령 쿠키 팝업 인터락."""
 
     def _body(self):
-        src = _read("minint/ui/main_window.py")
-        m = re.search(r"def on_analyze_error.*?(?=\n    def )", src, re.DOTALL)
-        assert m, "on_analyze_error not found"
-        return m.group(0)
+        from tests.source_ast import function_node, parse_path
+
+        return function_node(parse_path("minint/ui/main_window.py"), "on_analyze_error")
 
     def test_on_analyze_error_resets_extracted_data(self):
         from types import SimpleNamespace
@@ -314,8 +350,11 @@ class TestAnalyzeErrorResetAndCookiePopup:
         이전엔 `CookieSelectDialog`를 코드 분기로 띄웠다(§12-48은 지켰으나
         강제 모달). 이제 팝업을 띄우지 않고 안내 전용 집합에서 처리한다.
         """
+        from tests.source_ast import call_names, imported_names, name_ids
+
         body = self._body()
-        assert "CookieSelectDialog" not in body, "강제 쿠키 팝업이 남아 있다"
+        names = call_names(body) | name_ids(body) | imported_names(body)
+        assert "CookieSelectDialog" not in names, "강제 쿠키 팝업이 남아 있다"
         from minint.foundation.diagnostics import error_log_handler as log_error
         from minint.foundation.diagnostics.error_log_handler import GUIDANCE_ONLY_CODES
         assert log_error.ErrorCode.AUTH_EXPIRED in GUIDANCE_ONLY_CODES
@@ -403,21 +442,35 @@ class TestAnalTuiSpec:
         정확하고, 2·3번째 줄은 헤더가 생략되어 scope가 화면에 보지도 않는다.
         """
         from minint.foundation.diagnostics import log_emitter_service as log_emitter
+        from tests.source_ast import (
+            call_names,
+            calls_named,
+            function_node,
+            name_ids,
+            parse_path,
+        )
+
         # [Seam G-2] 마감 조판은 coordinator — 원점은 그곳 1곳이다.
-        src = _read("minint/control/analyze_coordinator.py")
-        # [주의] **코드**만 검사한다. 주석에 "이전의 scope=\"AVAIL\"은 …"처럼
-        # 정정 기록이 남아 있어 문자열 검색은 오탐한다(실측).
-        code = "\n".join(
-            ln for ln in src.splitlines()
-            if not ln.lstrip().startswith("#")
-        )
-        assert 'scope="AVAIL"' not in code, (
-            "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
-        )
+        body = function_node(parse_path("minint/control/analyze_coordinator.py"),
+                             "stop_analysis_anim")
+        events = calls_named(body, "LogEvent")
+        assert not any(
+            kw.arg == "scope"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value == "AVAIL"
+            for event in events
+            for kw in event.keywords
+        ), "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
         # 3줄 모두 플랫폼 scope를 쓰고, 2·3번째만 is_continuation이다
-        assert "is_continuation=True" in code, "연속 줄 플래그가 없다"
+        assert any(
+            kw.arg == "is_continuation"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value is True
+            for event in events
+            for kw in event.keywords
+        ), "연속 줄 플래그가 없다"
         # [v4.0.0][13] 죽은 _emit_format_logs 경로가 되살아나면 이갈림이 재발한다.
-        assert "_emit_format_logs" not in code, (
+        assert "_emit_format_logs" not in call_names(body) | name_ids(body), (
             "_emit_format_logs 가 되살아났다 — 스펙 줄 SSOT가 이갈린다"
         )
         # 미등록 scope는 잘리므로, 더 이상 AVAIL을 등록할 필요가 없다
@@ -546,28 +599,53 @@ class TestAnalTuiSpec:
 
     def test_stop_analysis_anim_overwrites_progress_line(self):
         """결과 줄(meta_msg)이 is_status=True — 진행 줄을 덮어쓴다."""
-        src = _read("minint/control/analyze_coordinator.py")
-        m = re.search(r"def stop_analysis_anim.*?(?=\n    def )", src, re.DOTALL)
-        body = m.group(0)
-        # [주의] 정정 주석에 'scope="AVAIL"'이 남아 있어 코드만 검사한다(실측 오탐).
-        code = "\n".join(
-            ln for ln in body.splitlines()
-            if not ln.lstrip().startswith("#")
+        from tests.source_ast import (
+            call_names,
+            calls_named,
+            function_node,
+            name_ids,
+            parse_path,
+        )
+
+        body = function_node(
+            parse_path("minint/control/analyze_coordinator.py"),
+            "stop_analysis_anim",
         )
         # 레거시 완료 줄이 다시 돌아오면 안 된다
-        assert "analysis_done_msg" not in code, "완료 줄이 되살아났다"
+        assert "analysis_done_msg" not in call_names(body) | name_ids(body), (
+            "완료 줄이 되살아났다"
+        )
         # 결과 줄이 진행 줄을 덮어써야 한다
-        assert "msg=meta_msg, is_status=True" in code
+        assert any(
+            kw.arg == "msg"
+            and isinstance(kw.value, ast.Name)
+            and kw.value.id == "meta_msg"
+            and any(
+                status.arg == "is_status"
+                and isinstance(status.value, ast.Constant)
+                and status.value.value is True
+                for status in event.keywords
+            )
+            for event in calls_named(body, "LogEvent")
+            for kw in event.keywords
+        )
         # [v3.13.0 BUG-26] 두 번째 줄은 scope="AVAIL"이 아니라 **플랫폼**이다.
-        # AVAIL은 가용성(public/member/adult)과 미디어 종류(vod/shorts/live)를
-        # 한 축에 섞어 뜻이 어긋났다. 3줄 모두 '그 플랫폼의 메타데이터'다.
-        assert 'scope="AVAIL"' not in code, (
-            "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
-        )
-        assert "is_continuation=True" in code, (
-            "2번째 줄에 연속 facet 플래그가 없다 — 헤더가 생략되지 않는다"
-        )
-        assert "availability" in code
+        events = calls_named(body, "LogEvent")
+        assert not any(
+            kw.arg == "scope"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value == "AVAIL"
+            for event in events
+            for kw in event.keywords
+        ), "AVAIL scope가 되살아났다 — 가용성과 미디어 종류를 섞는 축"
+        assert any(
+            kw.arg == "is_continuation"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value is True
+            for event in events
+            for kw in event.keywords
+        ), "2번째 줄에 연속 facet 플래그가 없다 — 헤더가 생략되지 않는다"
+        assert "availability" in name_ids(body)
 
     def test_apply_ffmpeg_opts_omits_when_no_cache(self, monkeypatch):
         opts = client_opts._apply_ffmpeg_opts({}, ffmpeg_location=None)

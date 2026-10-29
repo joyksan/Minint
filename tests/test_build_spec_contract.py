@@ -28,48 +28,32 @@ _REPO = Path(__file__).resolve().parent.parent
 _SPEC = _REPO / "Minint.spec"
 
 
-def _code_only(func) -> str:
-    """함수의 docstring을 제외한 실제 코드만 반환.
+def _code_names(func) -> set[str]:
+    """함수 본문이 실제로 참조하는 이름·속성·import만 반환."""
+    from tests.source_ast import attribute_names, imported_names, name_ids
 
-    [왜 이게 필요한가] docstring은 사람이 읽는 설명이다. `node_exe()`의
-    docstring은 "bundle_root 완전 제거"라고 적고 있는데, 그 문자열을
-    grep하면 "이 함수가 bundle_root를 쓴다"로 **오판**한다. 계약 테스트가
-    봐야 하는 것은 실행되는 코드이지 사람이 읽는 주석이 아니다. ast로
-    docstring 노드를 제거한 뒤 unparse하면 둘이 섞이지 않는다.
-
-    [실측 이 반식이 필요했던 이유] 첫 시도에서 이 헬퍼 없이 문자열 검색으로
-    검사했고, docstring에 적힌 "bundle_root" 때문에 node_exe/server_home가
-    "번들을 쓴다"는 거짓 실패가 났다. 테스트가 틀린 채 넘어갔던 순간이다.
-    """
     tree = ast.parse(inspect.getsource(func))
     fn = tree.body[0]
-    if (
-        fn.body
-        and isinstance(fn.body[0], ast.Expr)
-        and isinstance(fn.body[0].value, ast.Constant)
-        and isinstance(fn.body[0].value.value, str)
-    ):
-        fn.body.pop(0)
-    return ast.unparse(tree)
+    return name_ids(fn) | attribute_names(fn) | imported_names(fn)
 
 
-def _run_spec():
-    """Minint.spec을 스텁과 함께 실행하고 모듈 네임스페이스를 반환.
-
-    PyInstaller는 spec을 `exec`할 때 SPECPATH/Analysis/PYZ/EXE/COLLECT를
-    전역으로 주입한다. 여기서도 동일하게 준비하면 spec의 최상위 로직
-    (`_datas` 구성)이 그대로 실행된다.
-    """
+def _run_spec(*, collect_name=None, distpath="/tmp/cz_spec_dist"):
+    """Minint.spec을 스텁과 함께 실행하고 모듈 네임스페이스를 반환."""
     assert _SPEC.exists(), f"spec 없음: {_SPEC}"
     src = _SPEC.read_text(encoding="utf-8")
+    collect = (
+        (lambda *a, **k: type("Coll", (), {"name": collect_name})())
+        if collect_name
+        else MagicMock()
+    )
     ns = {
         "SPECPATH": str(_REPO),
-        "DISTPATH": "/tmp/cz_spec_dist",
+        "DISTPATH": str(distpath),
         "workpath": "/tmp/cz_spec_work",
         "Analysis": MagicMock(),
         "PYZ": MagicMock(),
         "EXE": MagicMock(),
-        "COLLECT": MagicMock(),
+        "COLLECT": collect,
     }
     exec(compile(src, "Minint.spec", "exec"), ns)  # noqa: S102 — 배포 매니페스트 실행 검증
     return ns
@@ -185,11 +169,23 @@ class TestSpecEmitsManifest:
     지운 바로 그 종류의 죽은 코드다.
     """
 
-    def test_spec_references_manifest_builder(self):
-        src = _SPEC.read_text(encoding="utf-8")
-        assert "build_manifest" in src, (
-            "spec이 매니페스트를 발행하지 않는다 — 형식만 있고 아무도 안 쓴다"
-        )
+    def test_spec_emits_manifest(self, tmp_path):
+        from unittest.mock import patch
+
+        dist = tmp_path / "dist"
+        out = dist / "app"
+        out.mkdir(parents=True)
+        with patch(
+            "minint.infra.payload_manifest.build_manifest",
+            return_value={"files": []},
+        ) as build, patch(
+            "minint.infra.payload_manifest.save_manifest",
+            return_value=str(out / "payload.manifest.json"),
+        ) as save:
+            _run_spec(collect_name="app", distpath=dist)
+
+        assert build.call_args.args[0] == str(out)
+        assert save.call_args.args[1] == str(out / "payload.manifest.json")
 
     def test_spec_manifest_failure_does_not_fail_build(self):
         """매니페스트 발행부에 예외 가드가 있다 — 하나가 죽으면 빌드가 죽는다.
@@ -235,8 +231,8 @@ class TestSpecEmitsManifest:
         from minint.infra import node_provider_service as node_provider
         from minint.infra import pot_server_service as pot_server
 
-        assert "bundle_root" not in _code_only(node_provider.node_exe)
-        assert "bundle_root" not in _code_only(pot_server.server_home)
+        assert "bundle_root" not in _code_names(node_provider.node_exe)
+        assert "bundle_root" not in _code_names(pot_server.server_home)
 
 
 class TestYtDlpNoBundlePriority:
@@ -252,8 +248,7 @@ class TestYtDlpNoBundlePriority:
         """
         from minint.infra.ytdlp.binary import yt_dlp_path
 
-        src = _code_only(yt_dlp_path)
-        assert "bundle_root" not in src, (
+        assert "bundle_root" not in _code_names(yt_dlp_path), (
             "yt_dlp_path()가 번들을 탐색한다 — yt-dlp은 동봉되지 않으므로 "
             "이 분기는 언제나 실패하는 죽은 코드"
         )
@@ -269,5 +264,5 @@ class TestYtDlpNoBundlePriority:
 def test_no_bundle_fallback_in_runtime(module, func_name):
     """node_exe/server_home는 번들 경로를 탐색하지 않는다 (SSOT=v3.10.0)."""
     mod = importlib.import_module(module)
-    src = _code_only(getattr(mod, func_name))
-    assert "bundle_root" not in src and "_MEIPASS" not in src
+    names = _code_names(getattr(mod, func_name))
+    assert "bundle_root" not in names and "_MEIPASS" not in names

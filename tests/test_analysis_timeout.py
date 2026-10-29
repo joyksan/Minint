@@ -793,11 +793,11 @@ def test_pilot_hook_gated_on_with_env(monkeypatch):
 
 def test_pilot_hook_has_no_eval():
     """[S-2b] eval 분기 삭제 — 선언형 액션만 남는다."""
-    import pathlib
+    from tests.source_ast import call_names, name_ids, parse_path
 
-    src = pathlib.Path("scripts/app_pilot_hook.py").read_text(encoding="utf-8")
-    assert "action == \"eval\"" not in src
-    assert "eval(code" not in src
+    tree = parse_path("scripts/app_pilot_hook.py")
+    assert "eval" not in call_names(tree)
+    assert "eval" not in name_ids(tree)
 
 
 def test_pilot_gate_frozen_closed(monkeypatch):

@@ -60,7 +60,7 @@ RECORDED = {
     "shadowed_constants": 0,
     "prose_ratio_max": 55.8,
     "private_attr_assertions": 339,
-    "source_grep_assertions": 23,
+    "source_grep_assertions": 0,
 }
 
 

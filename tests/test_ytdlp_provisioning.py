@@ -326,13 +326,14 @@ class TestPylibIsGone:
         ModuleNotFoundError로 앱이 뜨지 않았다. TUI에는 `DEPS FAIL SETUP
         components missing — ytdlp`로만 보였다.
         """
-        src = (Path(__file__).resolve().parent.parent / "main.py").read_text(
-            encoding="utf-8"
-        )
-        assert "pylib_bootstrap" not in src, (
+        from tests.source_ast import imported_modules, parse_path
+
+        tree = parse_path("main.py")
+        modules = imported_modules(tree)
+        assert not any("pylib_bootstrap" in name for name in modules), (
             "main.py가 삭제된 pylib_bootstrap을 import한다 — 앱 기동이 죽는다"
         )
-        assert "ytdlp_inprocess" in src, (
+        assert "minint.infra.ytdlp.inprocess" in modules, (
             "main.py가 yt-dlp 패키지 경로를 주입하지 않는다"
         )
 

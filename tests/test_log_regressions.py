@@ -6,7 +6,6 @@
 - F12 전체 로그 버퍼가 deque(maxlen=4096)로 동작해 4,096건을 초과하면
   오래된 이벤트를 제거하는지 검증한다.
 """
-from collections import deque
 from unittest.mock import patch
 
 from minint.foundation.diagnostics import log_history
@@ -51,28 +50,18 @@ def test_raw_bus_overflow_is_bounded_and_summarized_once():
         dispatcher.shutdown()
 
 
-def test_full_log_buffer_is_bounded():
+def test_full_log_buffer_is_bounded(win):
     """F12 session buffer: 4096건을 초과하면 오래된 이벤트를 제거."""
-    import os
-    import pathlib
+    from minint.ui.log_mirror import mirror_full_log
 
-    # 실제 배선 가드 — MainWindow가 _full_log_buf를 deque(maxlen=4096)으로
-    # 초기화해야 한다 (무제한 list/str 누수 방지 회귀). MainWindow 인스턴스
-    # 생성은 Qt 이벤트 루프에 의존하므로 소스 계약으로 검증한다.
-    main_src = pathlib.Path(
-        os.path.join(os.path.dirname(__file__), "..", "minint", "ui", "main_window.py")
-    ).read_text(encoding="utf-8")
-    assert "self._full_log_buf: deque[str] = deque(maxlen=4096)" in main_src
-
-    # 앱 버퍼 계약: 같은 상한으로 동작해야 한다.
-    buffer = deque(maxlen=4096)
     for index in range(4097):
-        buffer.append(f"line-{index}")
+        mirror_full_log(win, f"line-{index}", stamped=True)
 
-    assert buffer.maxlen == 4096
-    assert len(buffer) == 4096
-    assert buffer[0] == "line-1"
-    assert buffer[-1] == "line-4096"
+    buf = win._full_log_buf
+    assert buf.maxlen == 4096
+    assert len(buf) == 4096
+    assert buf[0] == "line-1"
+    assert buf[-1] == "line-4096"
 
 
 def test_threaded_publish_preserves_per_sender_order():
