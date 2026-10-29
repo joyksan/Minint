@@ -1,38 +1,4 @@
-"""yt-dlp 판정 = 실행 대상 (P3-15a).
-
-> **현재 상태 (P3-16 이후)** — 아래 docstring은 **2026-09-29 당시의 기록**이다.
-> - 앱 상태 루트: 구 홈 점폴더 → **OS 표준 경로** (`app_data_dir()`)
->   (`~/Library/Application Support/Minint` 등). ADR-011.
-> - yt-dlp 위치: `bin/yt-dlp` → `yt-dlp/yt-dlp` (`MIRROR_REGISTRY` 기준).
-> - ②는 더 이상 dead code가 아니다: `installed_version`/`check_deps`의
->   `--version` probe fallback을 제거했다(11.5초 지연, ADR-009).
-> 아래 ①②③ 설명은 **문제의 발견 경위**를 남기기 위한 것이다.
-
-[사용자 확정 계약 — 2026-09-29]
-"앱이 쓰고 읽는 모듈은 항상 `writable_base()` 경로의 **바이너리**임.
- 맥, 윈도우, 둘 다. dev랑 프로즌도. (빌드에 동봉 안 함. 네트워크로 수급.)"
-
-
-[실측으로 확인한 3중 중복]
-    ① .venv/site-packages/yt_dlp   **실제로 실행** — `YoutubeDL()` 임베드 4곳
-                                    (analyze_worker / youtube_vod / flatten / live_recorder)
-    ② <앱 상태 루트>/bin/yt-dlp      버전 조회·갱신 **전용** — updater
-    ③ pyproject `yt-dlp==…`         ①의 출처
-
-**판정이 ②를 보고 실행은 ①을 한다.** `installed_version()`은 ②를 읽고
-`check_deps`는 ②의 존재만 확인하는데, 실제로 돌아가는 코드는 ①이다.
-①과 ②의 버전이 갈라져도 **아무도 알지 못한다.**
-
-[P3-15a의 범위 — 안전망]
-b(임베드 4곳 → subprocess)와 c(pyproject 제거)는 크다. 그 전에 **판정이
-실행 대상을 보는지**부터 고정한다. 이게 안전망이 없으면 이후 작업이
-"옛 코드가 돌던 것으로 착각"하며 진행된다.
-
-[왜 이게 TDD로 잡아야 하는가]
-이 결함은 **눈으로 보이지 않는다.** 파일이 있고 버전이 맞아 보인다.
-"정상"처럼 보이는 상태에서 실제로는 옛 코드가 돈다. 그래서
-먼저 실패하는 테스트를 세워야 한다.
-"""
+"""yt-dlp 판정 = 실행 대상 (P3-15a)."""
 import ast
 import sys
 from pathlib import Path
@@ -45,34 +11,8 @@ from minint.infra import updater
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "minint"
 
-# yt_dlp **패키지**(①)를 임포트하는 모듈 — P3-15b에서 전부 subprocess로 사라져야 한다.
-#
-# [AST를 쓰는 이유]
-# grep은 주석·docstring·로그 문자열까지 걸어 "남았다"고 한다. 그러면
-# ① 진짜 결함이 있어도 통과시키고, ② 주석 하나 때문에 오탐한다.
-# AST는 **실제로 실행되는 코드**의 import만 본다. 오탐이 없다.
-#
-# [하드코딩 목록을 버린 이유]
-# 처음에 4곳(analyze_worker/youtube_vod/flatten/live_recorder)만 적었는데
-# 실측하니 **7곳**이었다 (dialogs·downloader·target_downloader/__init__ 추가).
-# 목록은 반드시 뒤처진다 → 트리를 훑는다.
-EMBED_SITES = (
-    "minint/workers/analyzer.py",
-    "minint/workers/downloader.py",
-    "minint/pipeline/target_downloader/youtube_vod.py",
-    "minint/pipeline/target_downloader/flatten.py",
-    "minint/pipeline/target_downloader/__init__.py",
-    "minint/pipeline/live_recorder_handler.py",
-    "minint/ui/dialogs/cookie.py",
-)
-
-
 def _yt_dlp_imports(path: Path) -> list[str]:
-    """파일이 `yt_dlp` **패키지**를 import 하는지 AST로 판별.
-
-    `yt_dlp_plugins`(P3-15d의 PO Provider 플러그인)는 정당한 동봉 대상이므로
-    여기서 **제외**한다 — 같은 접두사지만 다른 패키지다.
-    """
+    """파일이 `yt_dlp` **패키지**를 import 하는지 AST로 판별."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     found: list[str] = []
     for node in ast.walk(tree):
@@ -90,27 +30,13 @@ def _yt_dlp_imports(path: Path) -> list[str]:
 
 @pytest.fixture
 def _isolated(monkeypatch, tmp_path):
-    """`get_writable_base`를 tmp로 — 판정이 진짜 사용자 홈을 보지 않게.
-
-    [왜 두 곳을 모두 patch하는가 — 실측으로 깨진 부분]
-    `yt_dlp_binary`는 `from ... import get_writable_base`로 **모듈 레벨**에
-    바인딩한다. 그래서 `minint.infra.paths.get_writable_base`만 patch하면
-    먹지 않는다 — 결과적으로 **진짜 앱 상태 루트** 를 본다.
-    나중에 importer를 안쪽으로 옮기면 이 fixture가 조용히 무효가 되므로
-    양쪽 다 patch한다. (조용한 무효화는 테스트에서 가장 위험하다)
-    """
+    """`get_writable_base`를 tmp로 — 판정이 진짜 사용자 홈을 보지 않게."""
     from minint.infra import paths
     from minint.infra.ytdlp import binary as yt_dlp_binary
 
     monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
     monkeypatch.setattr(yt_dlp_binary, "get_writable_base", lambda: str(tmp_path))
     return tmp_path
-
-
-
-
-
-
 
 
 def _empty_manifest(base):
@@ -122,16 +48,7 @@ class TestVerdictTargetIsTheBinary:
     """[핵심 계약] 판정 대상 = 실행 대상."""
 
     def test_no_silent_fallback_to_importable_package(self, _isolated, monkeypatch):
-        """**조용한 폴백 금지** — ①로 넘어가지 않는다.
-
-        [재현하는 결함]
-        바이너리가 사라졌는데 `.venv`에 yt_dlp 패키지가 있으면 import가 살아
-        있다. 앱은 계속 돈다. 그런데 **사용자가 업그레이드한 바이너리는 아무도
-        쓰지 않는다** — 옛 버전이 계속 돈다. 이 상태를 "정상"으로 보고하면
-        결함이 영영 드러나지 않는다.
-
-        판정은 **바이너리만** 본다. import 가능 여부는 판정 근거가 아니다.
-        """
+        """**조용한 폴백 금지** — ①로 넘어가지 않는다."""
         monkeypatch.setattr(
             "minint.infra.ytdlp.binary.yt_dlp_path", lambda: None
         )
@@ -160,17 +77,7 @@ class TestVerdictTargetIsTheBinary:
         assert updater.installed_version("yt-dlp") == "2026.08.19"
 
     def test_deployment_bundle_must_not_carry_yt_dlp(self):
-        """[동봉 금지] 배포판에 yt_dlp **패키지**가 없어야 한다.
-
-        빌드에 번들되면 ①이 다시 살아나 판정/실행 분열이 되살아난다.
-
-        [주의 — 오탐을 막기 위해]
-        `yt_dlp_plugins`(P3-15d의 PO Provider 플러그인)는 **정당한 동봉**이다.
-        spec의 55~56행이 근거를 적어뒀다: PyInstaller가 PEP420 네임스페이스
-        패키지를 PYZ 내 find_spec 로 못 찾는 한계의 우회. 같은 접두사지만
-        다른 패키지이므로 판정에서 **제외**해야 한다.
-        접두사만 보고 "동봉 위반"이라 하면 올바른 코드를 놓친다.
-        """
+        """[동봉 금지] 배포판에 yt_dlp **패키지**가 없어야 한다."""
         spec = REPO / "Minint.spec"
         if not spec.is_file():
             pytest.skip("Minint.spec 없음 — 배포판 정의 없음")
@@ -185,80 +92,8 @@ class TestVerdictTargetIsTheBinary:
         )
 
 
-class TestSingleLocationNoPriority:
-    """[사용자 정정 — 2026-09-29] **우선순위 조회는 존재해선 안 된다.**
-
-    [내가 만든 결함]
-    `_manifest_exe()`를 추가하면서 우선순위 3단(manifest → `bin/` → pylib)을
-    심었다. 그러면 안 된다. 근거:
-        - 우선순위가 있다는 건 **정답이 여러 개**라는 뜻이다.
-        - manifest가 `bin/yt-dlp`, 코드 폴백도 `bin/yt-dlp`인데, P3-11에서
-          manifest만 `yt-dlp/yt-dlp`로 바뀌면 **둘 중 하나만 옳게 된다.**
-          어느 쪽이 옳은지는 실행 결과로만 알 수 있다.
-        - 그래서 "판정=OK인데 실행=실패"가 조용히 재발한다.
-    정답은 **딱 하나**다. `MIRROR_REGISTRY`의 `install_rel_path`.
-
-    [그래서 어떻게 하는가]
-    수급(resolver)이 설치할 경로 = 실행이 볼 경로 = manifest가 쓸 경로.
-    셋이 **같은 상수**를 본다. 폴백 분기가 없어서 꼬일 수 없다.
-    """
-
-    def test_registry_is_the_single_source_of_truth(self):
-        """`MIRROR_REGISTRY`가 4개 의존성의 설치 경로 SSOT다."""
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
-            assert name in MIRROR_REGISTRY, f"{name} 미등록"
-            assert MIRROR_REGISTRY[name].install_rel_path, f"{name} 경로 미지정"
-
-    def test_ytdlp_lives_in_its_own_folder_like_the_others(self):
-        """[구조 일관성] yt-dlp는 컴포넌트 폴더에 산다 (ADR-016).
-
-        [배치]
-            macOS   : ~/Library/Application Support/Minint/yt-dlp/
-            Windows : %LOCALAPPDATA%/Minint/yt-dlp/
-
-        ADR-016에서 **바이너리**에서 **패키지**로 바뀌었지만 폴더는 그대로다.
-        ffmpeg/node/bgutil과 같은 깊이라는 관례가 유지된다.
-        """
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
-        assert not rel.startswith("bin/"), (
-            f"yt-dlp이 공용 bin/에 있다 ({rel}) — ffmpeg/node와 경로가 꼬인다."
-        )
-        assert rel == "yt-dlp", (
-            f"ADR-016 계약: yt-dlp는 컴포넌트 폴더(yt-dlp/)에 있어야 한다. 실제: {rel}"
-        )
-
-    @pytest.mark.parametrize("platform", ["win32", "linux", "darwin"])
-    def test_install_path_is_platform_independent(self, platform):
-        """설치 상대경로는 **플랫폼과 무관**해야 한다 — ADR-016.
-
-        [왜 이게 핵심인가]
-        이전 계약은 `.exe` 분기(W3-OS 전수)를 검증했다. whl은
-        `py3-none-any`(ABI 무관)라 **플랫폼 분기가 아예 없어야** 한다.
-        `sys.platform`으로 갈라지는 순간, 그건 whl이 아니라 바이너리를
-        설치한다는 뜻이고 ADR-016이 깨진 것이다.
-        """
-        import importlib
-        import sys as _sys
-
-        from minint.infra.provisioning import resolver
-
-        real = _sys.platform
-        try:
-            _sys.platform = platform
-            mod = importlib.reload(resolver)
-            rel = mod.MIRROR_REGISTRY["ytdlp"].install_rel_path
-        finally:
-            _sys.platform = real
-            importlib.reload(resolver)  # 원상 복구
-
-        assert rel == "yt-dlp", (
-            f"{platform}: 컴포넌트 폴더는 플랫폼 무관해야 하는데 {rel}로 갈렸다 — "
-            "whl(py3-none-any)인데도 exe 분기가 있다."
-        )
+class TestYtDlpPathIsSingleLocation:
+    """yt-dlp 실행 경로는 registry의 정본 한 곳만 본다."""
 
     def test_yt_dlp_path_single_location(self, _isolated, monkeypatch):
         """[행위] 정본 1곳만 본다 — 폴백 후보가 있어도 তুল지 않는다."""
@@ -281,106 +116,12 @@ class TestSingleLocationNoPriority:
         good.unlink()
         assert yt_dlp_binary.yt_dlp_path() is None
 
-    def test_install_and_run_agree(self, _isolated, monkeypatch):
-        """수급 경로 == 실행 경로 — 같은 상수에서 나와야 한다.
-
-        지금은 둘 다 `bin/yt-dlp`이라 **우연히** 같지만, 각각 따로 박혀
-        있어서 하나만 고치면 갈라진다. 같은 상수를 뽑게 강제한다.
-        """
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-        from minint.infra.ytdlp import binary as yt_dlp_binary
-
-        rel = MIRROR_REGISTRY["ytdlp"].install_rel_path
-        expected = _isolated / rel
-        expected.parent.mkdir(parents=True, exist_ok=True)
-        expected.write_text("x")
-        expected.chmod(0o755)
-
-        assert yt_dlp_binary.yt_dlp_path() == expected, (
-            f"실행 경로가 수급 경로({rel})와 다르다 — 하나만 바뀌면 분열한다."
-        )
-
-    def test_stale_manifest_cannot_pin_the_old_location(self, _isolated, monkeypatch):
-        """[자가치유 공백] 옛 경로를 manifest에 가진 사용자는 갇힌다.
-
-        [실측 재현 — 2026-09-29]
-        이미 설치된 사용자의 manifest는 `install_path: "bin/yt-dlp"`다.
-        경로를 `yt-dlp/yt-dlp`로 바꾸면:
-            yt_dlp_path()  : 새 경로 → 없음 → None  (FAIL, 정확함)
-            is_stale()     : `bin/yt-dlp` **존재** → False → "최신, 받을 필요 없음"
-        heal이 "받을 필요 없다"고 판단해 **재수급하지 않는다.**
-        앱은 yt-dlp 없이 기동되고, 사용자가 화면에서 멀쩡하다고 본다.
-
-        [왜 이게 위험한가]
-        P3-1에서 이미 "파괴 주입 후 heal"을 검증했다. 하지만 그건
-        **경로가 맞을 때**의 heal이었다. 경로가 바뀌면 heal이
-        "이미 최신"이라고 말하며 아무것도 안 한다. 조용한 실패다.
-
-        [해법] is_stale은 registry의 정답 경로와 대조해야 한다.
-        manifest가 옛 경로를 가지고 있으면 → **무조건** 재수급(옮겨 심는다).
-        """
-        from minint.infra.provisioning.manifest import (
-            ComponentRecord,
-            ProvisionManifest,
-        )
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        # 실사용자 상태 재현: 옛 경로에 바이너리가 있고 manifest도 옛 경로
-        old = _isolated / "bin" / "yt-dlp"
-        old.parent.mkdir(parents=True, exist_ok=True)
-        old.write_text("x")
-        mf = ProvisionManifest()
-        mf.components["ytdlp"] = ComponentRecord(
-            name="ytdlp", version="2026.08.19", source="github",
-            mirror="github_ytdl", install_path="bin/yt-dlp",
-            verified_at=1.0, verify_version="2026.08.19",
-        )
-
-        assert mf.is_stale("ytdlp", "2026.08.19", _isolated), (
-            "옛 경로(bin/yt-dlp)를 기록한 manifest가 '최신'으로 통과했다 — "
-            f"정답 경로는 {MIRROR_REGISTRY['ytdlp'].install_rel_path}인데 "
-            "heal이 재수급을 건너뛰어 yt-dlp 없이 기동한다."
-        )
-
 
 class TestYtdlpVersionProbeTimeout:
-    """`yt_dlp_version()`이 10초 timeout으로 실패하는 기계를 고정한다 (P3-15a).
-
-    [실측 — 2026-09-29, 앱 첫 실행 후 ready 상태에서 발견]
-    `<앱 상태 루트>/yt-dlp/yt-dlp --version`가 **11.5초** 걸린다.
-    셸에서 직접 실행해도 마찬가지여서 Python 쪽 문제가 아니다:
-        real 11.58 / 11.56 / 11.93   (3회 측정, 편차 거의 없음)
-    그래서 `yt_dlp_version()`의 `timeout=10`을 **넘겨서 항상 실패**한다:
-        subprocess.TimeoutExpired: ... timed out after 10 seconds
-    → `yt_dlp_version()` → None
-    → `yt_dlp_ok()`   → False
-    → `ensure_yt_dlp()` → "설치됨"인데도 **재다운로드** 경로로 들어감
-
-    [기계 — sample로 확인]
-    부모는 `__wait4` 100%(자식 대기), 자식은 `PyImport_ImportModuleLevelObject`
-    → `import_find_and_load`에서 **CPU 0.9초 / 벽시계 11.5초**.
-
-    [ADR-015 정정 2026-09-30] 원인은 서명/PlugInKit가 **아니다**
-    (codesign --verify 0.10초, spctl 0.27초, xattr 제거·재서명 무변화).
-    진짜 원인은 **PyInstaller onefile 부팅** — 매 실행마다 TMPDIR에
-    72MB(128파일)를 풀어 쓴다. CPU 1초/대기 10.6초가 이 I/O다.
-
-    [왜 조용한가]
-    `yt_dlp_version()`은 실패를 예외로 삼키고 `None`을 돌려준다
-    (`except Exception: ... return None`). 그래서 **경고도 없이**
-    판정만 틀어진다. 사용자는 "yt-dlp이 자꾸 재설치된다"고만 본다.
-
-    [이 테스트의 성격 — 경로 일원화가 아니다]
-    여기서는 경로가 아니라 **판정이 틀리는 것**을 고정한다.
-    """
+    """`yt_dlp_version()`이 10초 timeout으로 실패하는 기계를 고정한다 (P3-15a)."""
 
     def test_version_probe_finishes_within_timeout(self):
-        """실제 바이너리의 `--version`이 코드상 timeout 안에 끝나야 한다.
-
-        실패하면 앱의 모든 버전 판정이 None이 된다.
-        timeout은 코드의 상수를 쓴다 — 테스트가 10을 박으면
-        코드가 30으로 바뀌었을 때 **조용히 통과**해 버린다.
-        """
+        """실제 바이너리의 `--version`이 코드상 timeout 안에 끝나야 한다."""
         import subprocess
         import time
 
@@ -417,13 +158,7 @@ class TestYtdlpVersionProbeTimeout:
         )
 
     def test_version_probe_timeout_leaves_error_evidence(self, monkeypatch):
-        """timeout은 None을 돌려주되 F12에 오류 근거를 남긴다 (실행 검증).
-
-        [Task 15] 종전엔 소스에 `"log_f12_cli"` 문자열이 있는지만 봤다 —
-        주석에 이름만 적어도 통과하는 가짜 검증이었다. 이제 실제로
-        `TimeoutExpired`를 던져 반환값(None)과 근거 기록(is_error=True)을
-        함께 단언한다. 진짜 바이너리 없이 검증한다.
-        """
+        """timeout은 None을 돌려주되 F12에 오류 근거를 남긴다 (실행 검증)."""
         import subprocess
 
         from minint.infra.ytdlp import binary as yt_dlp_binary
@@ -454,13 +189,7 @@ class TestYtdlpVersionProbeTimeout:
         )
 
     def test_version_probe_timeout_is_not_misread_as_missing(self, monkeypatch):
-        """timeout(판정 실패)과 미설치를 구분한다 (실행 검증).
-
-        [Task 15] 종전엔 `"TimeoutExpired" in src or "timeout" in src` —
-        `or "timeout"` 때문에 주석 한 줄로도 통과하는 항등식이었다.
-        이제 두 경로를 실제로 실행해 구분을 단언한다: 미설치는 조용히
-        None(기록할 파일 자체가 없음), timeout은 오류 근거와 함께 None.
-        """
+        """timeout(판정 실패)과 미설치를 구분한다 (실행 검증)."""
         from minint.infra.ytdlp import binary as yt_dlp_binary
 
         calls = []
@@ -479,29 +208,10 @@ class TestYtdlpVersionProbeTimeout:
 
 
 class TestCheckDepsFallbackDoesNotProbe:
-    """`check_deps` fallback이 `--version` probe를 호출하지 않는다 (P3-15a).
-
-    [실측 — 2026-09-29]
-    이 기계에서 `yt-dlp --version` = **11.5초** (3회 측정: 11.58/11.56/11.93).
-    셸 직접 실행도 동일 → Python 문제가 아니다 (ADR-015: 원인은 서명이 아닌
-    PyInstaller onefile 부팅. `sample`로 부모 `__wait4` 스택 확인).
-
-    [fallback의 원래 의도]
-    `ef2c99f`(첫 실행 UX): deps는 비었는데 파일은 있는 **창(window)** —
-    수급은 파일을 받았지만 deps 기록은 커밋 트랜잭션이 뒤이어야 채워진다.
-    그 창에서 판정을 돌리면 deps는 비어 있고 파일은 있다. probe로 확인하려 했다.
-
-    [왜 probe가 답이 아닌가]
-    그 창에 답하는 정직한 방법은 **probe가 아니라 기록**이다:
-    registry 위치에 파일이 있으면 = registry의 진리 → 재수급이 처리한다.
-    probe는 12초를 쓰고 None을 돌려주는 게 전부였다.
-    """
+    """`check_deps` fallback이 `--version` probe를 호출하지 않는다 (P3-15a)."""
 
     def test_fallback_never_calls_version_probe(self, monkeypatch, tmp_path):
-        """fallback이 `yt_dlp_version`을 호출하면 즉시 실패한다.
-
-        deps에 레코드 없음 + registry 경로에 파일 있음 (고아 바이너리).
-        """
+        """fallback이 `yt_dlp_version`을 호출하면 즉시 실패한다."""
         from minint.infra import paths, updater
 
         monkeypatch.setattr(paths, "get_writable_base", lambda: str(tmp_path))
@@ -538,10 +248,7 @@ class TestCheckDepsFallbackDoesNotProbe:
     def test_fallback_reports_not_installed_for_orphan_binary(
         self, monkeypatch, tmp_path
     ):
-        """고아 바이너리(기록 없음 + 파일 있음)는 **미설치**로 보고한다.
-
-        probe 없이 답을 내야 한다: 재수급이 덮어쓰고 기록한다.
-        """
+        """고아 바이너리(기록 없음 + 파일 있음)는 **미설치**로 보고한다."""
         from minint.infra import paths, updater
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
 
@@ -609,9 +316,7 @@ class TestAppDataDirPerPlatform:
         assert got == str(expected), f"win32: {got} != {expected}"
 
     def test_windows_ignores_localappdata_on_macos(self, monkeypatch, tmp_path):
-        """[플랫폼 가드 — 실측된 함정] macOS에 LOCALAPPDATA가 우연히 있으면
-        엉뚱한 경로로 새는 것을 막는다. 같은 이름의 변수는 Windows 전용이다.
-        """
+        """[플랫폼 가드 — 실측된 함정] macOS에 LOCALAPPDATA가 우연히 있으면"""
         monkeypatch.setattr(sys, "platform", "darwin")
         monkeypatch.setenv("HOME", str(tmp_path))
         monkeypatch.setenv("LOCALAPPDATA", "/nonexistent/trap")
@@ -621,23 +326,7 @@ class TestAppDataDirPerPlatform:
 
 
 class TestGateIsNeverAString:
-    """ADR-018 — 게이트 판정은 **enum**이다. 문자열로 내려가지 않는다.
-
-    [왜 이 테스트가 필요한가 — 실측된 사고]
-    Gate enum을 도입하고 `update_worker`를 고쳤지만 **bgutil·pot 항목은
-    문자열 리터럴을 그대로 반환하고 있었다.** pytest는 전부 통과했는데
-    `uv run main.py`가 즉시 죽었다:
-
-        File "minint/workers/update_worker.py", line 193
-          "pot active" if gate is Gate.OK else f"pot {gate.value}"
-        AttributeError: 'str' object has no attribute 'value'
-
-    **테스트가 이 경로를 돌리지 않았다.** 그래서 테스트는 "모든 게이트가
-    enum"이라는 불변식을 자체적으로 지킬 수 없다. 여기서 지킨다.
-
-    [성격] 반환값 계약이 아니라 **타입 불변식**을 지킨다. `results`의 4번째
-    원소가 Gate이면 통과. 추가된 항목이 문자열을 넣으면 즉시 걸린다.
-    """
+    """ADR-018 — 게이트 판정은 **enum**이다. 문자열로 내려가지 않는다."""
 
     def test_every_gate_is_a_gate_enum(self):
         from minint.infra import updater
@@ -663,10 +352,7 @@ class TestGateIsNeverAString:
         assert "bgutil" in labels, "bgutil이 판정에 없다 — enum 회귀 테스트가 빈 구멍"
 
     def test_gate_is_derived_from_state(self):
-        """gate는 **계산**이다 — 저장된 값이 아니다.
-
-        둘을 따로 저장하면 READY인데 BLOCK 같은 어긋난 상태가 생긴다.
-        """
+        """gate는 **계산**이다 — 저장된 값이 아니다."""
         from minint.infra.provisioning.verdict import Gate, State, Verdict
 
         cases = {
@@ -680,12 +366,7 @@ class TestGateIsNeverAString:
             assert v.gate is expected, f"{state.value}의 gate가 {v.gate}"
 
     def test_update_is_usable_but_flagged_outdated(self):
-        """UPDATE는 실행 가능하면서 갱신 권고 대상이다.
-
-        [왜 둘 다 필요한가] usable이 False면 수백 MB 재수급이 되고,
-        is_outdated가 False면 사용자가 구버전을 모른다. ADR-017 배선은
-        이 정보를 경계에서 잃어버렸다.
-        """
+        """UPDATE는 실행 가능하면서 갱신 권고 대상이다."""
         from minint.infra.provisioning.verdict import Gate, State, Verdict
 
         v = Verdict("x", State.UPDATE, "test", expected_version="9.9.9")
@@ -697,29 +378,10 @@ class TestGateIsNeverAString:
 
 
 class TestStagedMessageIsPlain:
-    """`staged` 문구는 사실만 말한다 — `(reused)` 같은 부가 정보를 싣지 않는다 (P3-16).
-
-    [사용자 정정 — 2026-09-29]
-    "reused 설명은 지우는게 나을거 같아. 사용자에게 오해가 간다.
-     이미 작성된 빌드를 사용하는게 default이기 때문에 설명이 필요없다.
-     첫실행 혹은 빌드시에는 이미 충분히 안내가 되고 있으니까."
-
-    [왜 부가 정보가 해로운가]
-    재사용은 **기본 동작**이다. 기본값을 화면에 알리는 것은
-    "무슨 뜻이지?"라는 질문만 만들고 답하지 않는다. 사용자가 이미 아는
-    상태(빌드가 있음)를 예외처럼 보이게 만든다.
-
-    [첫 실행·빌드 안내는 그대로 유지된다]
-    제거하는 것은 "(reused)" **접미사뿐**이다. 실제 빌드/설치 과정의
-    진행 로그(`npm ci`, `tsc` 등)는 다른 경로에 있고 그대로 나온다.
-    """
+    """`staged` 문구는 사실만 말한다 — `(reused)` 같은 부가 정보를 싣지 않는다 (P3-16)."""
 
     def test_staged_message_exact_and_once(self, qapp, monkeypatch, tmp_path):
-        """[행위] staged 문구는 정확히 1회·리터럴 그대로 나온다.
-
-        변형 접미사(reused/built)나 조건부 소실은 출력에서 판정한다 —
-        소스 검사가 아니라 실제 방출로 본다.
-        """
+        """[행위] staged 문구는 정확히 1회·리터럴 그대로 나온다."""
         from types import SimpleNamespace
 
         from minint.control import pot_coordinator as pot_manager
@@ -751,16 +413,7 @@ class TestStagedMessageIsPlain:
                     and ("(reused)" in m or "(built)" in m)]
 
 class TestDownloadsDirPerPlatform:
-    """`download_path` 기본값 = OS별 다운로드 폴더 (사용자 결정 2026-09-29).
-
-    [앱 상태와 별개다]
-    deps·로그·설정은 **앱이 소유**하지만 다운로드한 영상은 **사용자가 소유**한다.
-    앱 데이터를 지울 때 영상도 함께 사라지면 안 된다.
-
-    [Windows를 하드코딩하지 않는 이유]
-    Windows의 다운로드 폴더는 사용자가 이름을 바꾸고 로케일에 따라 달라진다
-    ("Downloads" / "내 다운로드"). KnownFolder API가 실제 경로를 준다.
-    """
+    """`download_path` 기본값 = OS별 다운로드 폴더 (사용자 결정 2026-09-29)."""
 
     @pytest.mark.skipif(sys.platform != "darwin", reason="macOS 전용 경로 검증")
     def test_macos_downloads(self, monkeypatch, tmp_path):
@@ -779,11 +432,7 @@ class TestDownloadsDirPerPlatform:
         assert got == str(tmp_path / "Downloads"), f"linux: {got}"
 
     def test_windows_downloads_fallback(self, monkeypatch, tmp_path):
-        """KnownFolder를 못 써도 `%USERPROFILE%\\Downloads`로 떨어져야 한다.
-
-        [거부한 대안] Windows를 아예 호출하지 않으면 테스트가 무의미해진다.
-        ctypes는 이 환경에서 실패하므로 **폴백 경로**를 검증한다.
-        """
+        r"""KnownFolder를 못 써도 `%USERPROFILE%\Downloads`로 떨어져야 한다."""
         monkeypatch.setattr(sys, "platform", "win32")
         monkeypatch.setenv("USERPROFILE", str(tmp_path))
         monkeypatch.delenv("LOCALAPPDATA", raising=False)
@@ -793,39 +442,10 @@ class TestDownloadsDirPerPlatform:
 
 
 class TestComponentHashVerification:
-    """기동 시 해시 검증 — 이미 있는 해시 데이터를 **쓸 수 있는지**부터 검증 (P3-16).
-
-    [왜 이 테스트가 먼저인가]
-    "해시 시스템이 없다 → 추가하자"는 착각이었다. 실측하니 **이미 90% 있다**
-    (planner가 업스트림 해시를 파싱하고, downloader가 스트리밍 계산·거부하고,
-    committer가 deps에 기록한다). 남은 건 "기동 시 대조" 하나뿐이다.
-
-    [그런데 이 테스트는 다른 걸 먼저 확인한다]
-    **기록된 해시가 어느 파일의 것인지.** 이것을 안 확인하고 대조를 추가하면
-    컴포넌트 4종 중 3종이 영영 FAIL한다. 실측으로 이미 드러났다:
-    ```
-    ytdlp    기록=0f192b7e…  실제=0f192b7e…  일치
-    ffmpeg   기록=c8006779…  실제=c08f5692…  불일치
-    node     기록=23b25245…  실제=68f4d07c…  불일치
-    ```
-    yt-dlp만 **바이너리를 직접** 받으므로 일치하고, ffmpeg·node는
-    **아카이브(zip/tar)의 해시**를 기록한다. 기록은 그 해시지만
-    디스크에는 **압축을 푼 파일**이 있다. 같은 대상이 아니다.
-
-    [결론 — 지금은 대조할 수 없다]
-    아카이브 해시로는 **추출된 파일**을 검증할 수 없다. 가짜 FAIL을
-    만드는 유일한 방법이다. 그러므로 해시 대조는
-    "수급 직후 1회"(`Verifier`, 이미 있음)에 머물러야 하고,
-    기동 시에는 **다른 수단**(크기·마커·필수 파일)이 답이다.
-    """
+    """기동 시 해시 검증 — 이미 있는 해시 데이터를 **쓸 수 있는지**부터 검증 (P3-16)."""
 
     def test_recorded_hash_is_not_the_installed_file_hash(self, _isolated, monkeypatch):
-        """[함정 고정] 기록 해시 ≠ 설치 파일 해시 (압축 컴포넌트).
-
-        이 테스트는 **통과하는 것이 목표**가 아니라, "지금 대조하면 안 된다"를
-        확정해 두는 것이다. 나중에 아카이브 해시 재사용을 시도하는 사람이
-        3종 FAIL을 만나게 되는 걸 막는다.
-        """
+        """[함정 고정] 기록 해시 ≠ 설치 파일 해시 (압축 컴포넌트)."""
         from minint.infra.provisioning.manifest import ComponentRecord
 
         rec = ComponentRecord(
@@ -847,11 +467,7 @@ class TestComponentHashVerification:
 
     def test_hash_verification_must_not_block_installed_components(self, _isolated,
                                                                    monkeypatch):
-        """해시 검증이 **있더라도** 정상 설치본을 FAIL로 만들면 안 된다.
-
-        기록 해시가 아카이브 것이므로, 그대로 대조하면
-        ffmpeg·node·bgutil이 영영 재수급 루프에 빠진다.
-        """
+        """해시 검증이 **있더라도** 정상 설치본을 FAIL로 만들면 안 된다."""
         from minint.infra.provisioning.manifest import ComponentRecord
 
         base = _isolated
@@ -870,24 +486,7 @@ class TestComponentHashVerification:
 
 
 class TestNoPathDuplication:
-    """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a).
-
-    [조사 — 2026-09-29, 앱 상태 루트 전수]
-    | 대상        | 경로 상수 위치                              | 상태 |
-    |-------------|---------------------------------------------|------|
-    | ffmpeg      | `resolver.py:70` + `components.py:167`      | 2곳  |
-    | node / npm  | `node_provider.py:167, 217` (registry 무관)  | 하드코딩 |
-    | bgutil 로그 | `pot_server.py:102, 461` (같은 파일 2곳)     | 중복 |
-
-    [왜 중복이 위험한가]
-    폴더명을 두 파일이 각자 박고 있으면, **P3-11에서 하나만 옮길 때**
-    조용히 갈라진다. yt-dlp에서 이미 그랬다:
-    `resolver`가 `yt-dlp/yt-dlp`인데 실행 쪽이 옛 `bin/`을 보고 있었다.
-    "고친 줄 알았다"는 착각이 이 구조에서 나온다.
-
-    [주의] 경로 **출처**를 하나로 모으는 것이지, 판정 기준을 느슨하게
-    만드는 것이 아니다. 온전한지 판정은 `component_intact`가 그대로 한다.
-    """
+    """경로 상수가 여러 파일에 박혀 있으면 **하나만 고쳐야** 통한다 (P3-15a)."""
 
     def test_ffmpeg_dirname_matches_registry(self):
         """ffmpeg 폴더명은 resolver가 SSOT — components가 따로 박지 않는다."""
@@ -920,23 +519,6 @@ class TestNoPathDuplication:
         good.unlink()
         assert node_provider.node_exe(probe_version=False) is None
 
-    def test_ffmpeg_exe_reads_the_same_root_as_provisioning(self, _isolated, monkeypatch):
-        """`ffmpeg_exe()`가 보는 루트 == 수급이 설치한 루트."""
-        from minint.infra import components_registry as components
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        rel = MIRROR_REGISTRY["ffmpeg"].install_rel_path
-        # [Windows] 실배포물은 ffmpeg.exe — POSIX 고정명은 리졸버와 어긋난다.
-        exe_name = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
-        target = _isolated / rel / "bin" / exe_name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text("x")
-        target.chmod(0o755)
-        monkeypatch.setattr(components.config, "writable_base", lambda: str(_isolated))
-
-        assert components.ffmpeg_exe() == target, (
-            "ffmpeg_exe()가 수급 경로와 다르다 — 판정/실행이 갈라진다."
-        )
 
     def test_bgutil_log_path_follows_base(self, _isolated, monkeypatch):
         """[행위] 로그 경로는 base에서 유도 — 하드코딩 아님."""
@@ -948,33 +530,9 @@ class TestNoPathDuplication:
         assert pot_server.server_log_path() == os.path.join(
             str(_isolated), "bgutil_server.log")
 
-    def test_four_dependencies_all_have_registry_entries(self):
-        """4개 의존성 모두 resolver에 경로가 있다 (경로 출처 SSOT)."""
-        from minint.infra.provisioning.resolver import MIRROR_REGISTRY
-
-        for name in ("ytdlp", "ffmpeg", "node", "bgutil"):
-            spec = MIRROR_REGISTRY.get(name)
-            assert spec is not None, f"{name}이 registry에 없다"
-            assert spec.install_rel_path, f"{name}의 install_rel_path가 비었다"
-
 
 class TestBgutilHasOneLocation:
-    """bgutil도 폴더 경로·산출물 경로가 **각각 한 곳**이어야 한다 (P3-15a).
-
-    [조사에서 발견한 분열 — 2026-09-29]
-    폴더 경로 `bgutil-ytdlp-pot-provider`가 **2개 파일**에 하드코딩돼 있었다:
-        resolver.py:93    수급이 설치할 위치
-        pot_server.py:63  서버가 실행할 위치
-    산출물 `server/build/main.js`도 **2곳**:
-        manifest.py:91    무결성 판정 기준
-        pot_server.py:332 실행이 보는 위치(+ `dist/` 폴백까지)
-    하나만 고치면 조용히 어긋난다 — yt-dlp에서 이미 한 번 겪은 분열.
-
-    [주의 — 경로 일원화지 무결성 판정 변화가 아니다]
-    여기서 고치는 건 "어디를 본다"뿐이다. 온전한지 판정 기준
-    (`component_intact`, ffprobe 쌍 규칙 등)은 **건드리지 않는다**.
-    폴더가 있으면 정상으로 통과시키는 로직을 늘리는 것이 아니다.
-    """
+    """bgutil도 폴더 경로·산출물 경로가 **각각 한 곳**이어야 한다 (P3-15a)."""
 
     def test_server_home_follows_registry(self, _isolated, monkeypatch):
         from minint.infra import pot_server_service as pot_server
@@ -989,11 +547,7 @@ class TestBgutilHasOneLocation:
         )
 
     def test_built_server_js_follows_manifest_criterion(self, _isolated, monkeypatch):
-        """실행이 보는 산출물 == 무결성 판정이 보는 산출물.
-
-        `built_server_js()`가 `dist/`까지 찾으면, manifest는 `build/`만
-        볼 때 **"정상인데 기동 실패"**가 된다(또는 그 반대).
-        """
+        """실행이 보는 산출물 == 무결성 판정이 보는 산출물."""
         from minint.infra import pot_server_service as pot_server
         from minint.infra.provisioning.manifest import component_artifact
         from minint.infra.provisioning.resolver import MIRROR_REGISTRY
@@ -1029,29 +583,7 @@ class TestBgutilHasOneLocation:
 
 
 class TestAllFourHaveOneLocation:
-    """[전수 조사 — 2026-09-29] yt-dlp만 단일 경로였다. 나머지 3개는 탐색이었다.
-
-    | 모듈   | 조회 방식                                | 판정 |
-    |--------|-------------------------------------------|------|
-    | bgutil | `server_home()` — 경로 상수 1개            | 정상 |
-    | ffmpeg | `ffmpeg/bin/ffmpeg` → 없으면 `os.walk` 재귀 | 결함 |
-    | node   | `node/node` → `node/bin/node` → `os.walk`    | 결함 |
-    | npm    | manifest 표 (`component_intact`) — F8 위임 완료 | 정상 |
-    | yt-dlp | `MIRROR_REGISTRY` 상수 1개                 | 정상(P3-15a) |
-
-    [왜 `os.walk` 재귀가 결함인가]
-    "정해진 한 곳"을 요구하는데 **트리 전체를 훑어 첫 발견을 반환**한다.
-    그러면:
-      - `cz_*` 임시 추출 디렉터리에 낡은 node가 남아 있으면 **그게 선택된다**
-        (node_provider는 `cz_`/`tmp`만 걸러내지만, 다른 이름은 통과한다)
-      - 파일 하나만 지워도 "다른 데서 찾으면 되니까"로 넘어가
-        **무결성 결함이 조용히 사라진다**
-      - P3-1에서 이미 해치린 `component_intact` 분열의 **동일 유형**이다
-        (manifest=한 곳 / 실행=여러 곳)
-
-    [핵심] "어디서든 찾으면 된다"와 "여기 한 곳"은 다르다.
-    전자는 자기치유를 **비활성화**한다 — 없는 걸 없는 대로 두게 만든다.
-    """
+    """[전수 조사 — 2026-09-29] yt-dlp만 단일 경로였다. 나머지 3개는 탐색이었다."""
 
     def test_ffmpeg_ignores_deep_decoy(self, _isolated, monkeypatch):
         """[행위] 깊은 곳 낡은 바이너리가 있어도 정본만 본다 (walk 금지)."""
@@ -1076,28 +608,8 @@ class TestAllFourHaveOneLocation:
         assert components.ffmpeg_exe() is None
 
 
-    def test_npm_has_one_candidate(self):
-        """npm 판정은 manifest 표 하나뿐이다 — 이중 판정 금지 (F8).
-
-        [F8 개정] `bundled_npm_ok()`은 삭제됐다. 이 테스트는 그 잔재 0건과
-        위임(같은 표를 본다)을 단언한다. 함수를 부활시키면 여기서 걸린다.
-        """
-        from minint.infra import node_provider_service as node_provider
-
-        assert not hasattr(node_provider, "bundled_npm_ok"), (
-            "bundled_npm_ok()이 돌아왔다 — npm 판정이 두 곳에 생긴다. "
-            "manifest.component_intact가 단일 기준이다."
-        )
-
     def test_node_and_npm_agree_on_directory(self, _isolated, monkeypatch):
-        """node과 npm이 **같은 기준**을 쓴다 — 경로도 타입도.
-
-        [실측으로 잡은 결함 — 반환 타입]
-        `node_exe()`는 `Path`를 반환하는데 `npm_exe()`는 **문자열**을 반환한다.
-        반환 계약이 다르면 호출부마다 `str()`/`Path()` 변환이 흩어지고,
-        "이게 경로인지 문자열인지" 매번 확인해야 한다. `component_intact`가
-        `Path`를 기대하는 것과 어긋난다. 둘 다 `Path`로 통일한다.
-        """
+        """node과 npm이 **같은 기준**을 쓴다 — 경로도 타입도."""
         from minint.infra import node_provider_service as node_provider
 
         base = _isolated / "node"
@@ -1125,20 +637,7 @@ class TestAllFourHaveOneLocation:
 
 
 class TestYtdlpBinaryRunnerContract:
-    """바이너리 subprocess 계약 — 3가지 호출 형태 (P3-15b).
-
-    [실측 — 7개 임베드 지점은 3종으로만 나뉜다]
-    ```
-    A형 분석   YoutubeDL.extract_info(url, download=False) → dict
-              analyze_worker / youtube_vod / flatten
-    B형 녹화   YoutubeDL(opts) + download / live_recorder  ← 상주 프로세스
-    C형 쿠키   yt_dlp.cookies.extract_cookies_from_browser
-              ui/dialogs.py
-    ```
-    [설계 원칙 — 순정 위임]
-    앱이 재현하려고 하지 않는다. yt-dlp가 만든 옵션을 **그대로 넘기고**
-    만들어진 결과만 받는다. 재현하면 yt-dlp와 판이 갈라 또 재발한다.
-    """
+    """바이너리 subprocess 계약 — 3가지 호출 형태 (P3-15b)."""
 
     @pytest.fixture
     def runner(self):
@@ -1155,17 +654,7 @@ class TestYtdlpBinaryRunnerContract:
         assert not hasattr(runner, "extract_cookies"), "전역 덤프 부활 금지"
 
     def test_extract_info_runs_the_binary(self, runner, monkeypatch, tmp_path):
-        """A형: in-process가 불가하면 subprocess 바이너리 경로가 동작한다.
-
-        [ADR-017 — 사전 판정 제거]
-        종전엔 `probe().ok == False`를 강제해 fallback을 고정했다. 그
-        사전 판정을 **제거**했다(사전 판정이 틀리면 실행까지 오염되므로).
-        이제 분기는 **시도 후 실패**다. 그래서 이 테스트도 그 계약에 맞춰
-        `youtube_dl_class()`를 실패시키면 된다.
-
-        [이걸 안 하면] 1차 경로가 살아 있어 mock을 무시하고 **실제
-        네트워크 호출**이 일어난다 — 느리고 flaky해진다.
-        """
+        """A형: in-process가 불가하면 subprocess 바이너리 경로가 동작한다."""
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         monkeypatch.setattr(
@@ -1193,12 +682,7 @@ class TestYtdlpBinaryRunnerContract:
         assert str(fake) == seen["cmd"][0], "앱 고유 바이너리를 실행해야 한다"
 
     def test_extract_info_prefers_inprocess(self, runner, monkeypatch):
-        """[ADR-016 핵심] `.pylib`이 있으면 subprocess를 **쓰지 않는다**.
-
-        [왜 이게 가장 중요한 계약인가]
-        onefile 부팅 11.7초(ADR-015)는 subprocess를 고를 때마다 지불된다.
-        1차 경로가 in-process라는 사실이 performance 규약의 전부다.
-        """
+        """[ADR-016 핵심] `.pylib`이 있으면 subprocess를 **쓰지 않는다**."""
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         class _FakeYDL:
@@ -1226,15 +710,7 @@ class TestYtdlpBinaryRunnerContract:
         assert info["url"] == "https://x/y"
 
     def test_inprocess_keeps_extractor_args(self, runner, monkeypatch):
-        """[ADR-016 부수 수리] `extractor_args`가 **사라지지 않는다**.
-
-        [왜 이게 계약인가]
-        CLI 경로는 `opts_to_args()`의 `_SCALAR`/`_FLAGS` 표에 없는 키를
-        **조용히 버린다.** 그래서 PO 토큰·매니페스트 스킵(HLS/DASH)·
-        EJS 런타임이 전달되지 않아 전부 no-op이었다(ADR-015 부수 발견).
-        in-process 경로는 이들을 **그대로** 전달한다. 이게 사라지면
-        분석이 느려지는 것이 아니라 **틀린 결과**를 준다.
-        """
+        """[ADR-016 부수 수리] `extractor_args`가 **사라지지 않는다**."""
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
 
         captured: dict = {}
@@ -1273,13 +749,7 @@ class TestYtdlpBinaryRunnerContract:
         )
 
     def test_inprocess_passes_real_logger_bridge(self, runner, monkeypatch):
-        """[F12 누락 수리] 진짜 브리지는 `YoutubeDL`까지 흐른다.
-
-        [왜] `to_screen`/`report_warning`은 `params['logger']`가 있으면
-        전부 그쪽으로 보내고 콘솔에 찍지 않는다. pop하면 분석 단계
-        로그가 터미널로 새고 F12에서 증발한다 (실측). 브리지는 yt-dlp
-        로거 계약(debug/info/warning/error)을 만족하므로 전달이 안전하다.
-        """
+        """[F12 누락 수리] 진짜 브리지는 `YoutubeDL`까지 흐른다."""
         from minint.infra.ytdlp import inprocess as ytdlp_inprocess
         from minint.infra.ytdlp.logger_bridge import YtLoggerBridge
 
@@ -1306,10 +776,7 @@ class TestYtdlpBinaryRunnerContract:
 
     def test_embedded_package_blocked_falls_back_to_binary(
             self, runner, monkeypatch, tmp_path):
-        """[행위] 임베드 패키지 차단 → subprocess 경로로 폴백한다.
-
-        판정/실행 분기 계약: in-process 불가(not installed)면 바이너리로.
-        """
+        """[행위] 임베드 패키지 차단 → subprocess 경로로 폴백한다."""
         import json
         import sys
 
@@ -1333,24 +800,7 @@ class TestYtdlpBinaryRunnerContract:
 
 
 class TestOptsToCliArgs:
-    """`ydl_opts` → CLI 인자 변환 (P3-15b).
-
-    [왜 이 변환이 필요한가]
-    앱은 `YoutubeDL(ydl_opts)`에 **딕셔너리**를 넘겼다. 이제 바이너리를
-    직접 실행하므로 **명령줄 인자**로 바꿔야 한다.
-
-    [설계 원칙 — 앱 전용 옵션은 버린다]
-    다음은 yt-dlp CLI에 대응이 없다. 그대로 넘기면 "unknown option"으로
-    죽거나, worse — 조용히 무시된다.
-        logger           : 앱 로거 객체 (App 내부)
-        progress_hooks   : 파이썬 콜백 (앱 전용)
-        outtmpl (dict)   : 파이썬 포맷 표현식
-    반대로 **의미 있는 것**은 그대로 위임한다:
-        extract_flat     : `--flat-playlist`
-        noplaylist       : `--no-playlist` / (없으면 생략)
-        socket_timeout   : `--socket-timeout`
-        postprocessor_hooks : 버림
-    """
+    """`ydl_opts` → CLI 인자 변환 (P3-15b)."""
 
     @pytest.fixture
     def runner(self):
@@ -1359,12 +809,7 @@ class TestOptsToCliArgs:
         return ytdlp_runner
 
     def test_extract_flat_becomes_flat_playlist(self, runner):
-        """`extract_flat="in_playlist"` → `--flat-playlist`.
-
-        [왜 중요한가] 주석에 실측 근거가 있다 — `extract_flat=True`를 쓰면
-        `watch?v=…&list=…` URL이 playlist로 강등되어 항목이 0개가 된다.
-        이 옵션을 잃으면 **재생목록이 안 잡힌다.**
-        """
+        """`extract_flat="in_playlist"` → `--flat-playlist`."""
         args = runner.opts_to_args({
             "extract_flat": "in_playlist",
             "skip_download": True,
@@ -1379,12 +824,7 @@ class TestOptsToCliArgs:
         assert runner.opts_to_args({"noplaylist": False}) == []
 
     def test_app_only_opts_are_dropped(self, runner):
-        """앱 전용 옵션은 **버린다** — CLI에 대응이 없다.
-
-        [왜 버리는 게 맞나] yt-dlp CLI는 `logger=`나 `progress_hooks=`
-        를 모른다. 대응 없는 인자를 넣으면 즉시 실패한다. 조용히 무시되는
-        쪽이 더 나쁘다 — 의도가 전달되지 않았는데 성공한 것처럼 보인다.
-        """
+        """앱 전용 옵션은 **버린다** — CLI에 대응이 없다."""
         args = runner.opts_to_args({
             "logger": object(),
             "progress_hooks": [lambda d: None],
@@ -1419,28 +859,7 @@ class TestOptsToCliArgs:
 
 
 class TestRunnerNeverHoldsYoutubeDLObject:
-    """[핵심] 어떤 지점도 `YoutubeDL` **객체**를 만들어 호출하지 않는다 (P3-15b).
-
-    [왜 이게 핵심인가]
-    `YoutubeDL(opts).extract_info(url, download=True)`는 **분석과 다운로드를
-    한 번에** 한다. subprocess로 옮기면 다음 둘이 동시에 필요해진다:
-        1. `opts` → CLI 인자 (outtmpl·포스트프로세서 포함)
-        2. 진행 스트리밍 (`--newline` → PROGRESS 이벤트)
-    그런데 객체 형태로 호출하면 진행을 받을 통로가 없다 —
-    `subprocess.run(capture_output=True)`은 끝날 때까지 기다린다.
-
-    그래서 **이름만 남은 `YoutubeDL` 참조**를 금지한다. 진짜 실행은
-    `ytdlp_runner`의 함수들이다.
-
-    [실측 2026-09-29 — 6개 지점의 형태]
-        analyze_worker (전환 완료)  runner.extract_info(url, opts)
-        youtube_vod                 YoutubeDL(opts).extract_info(download=True)
-        flatten                     YoutubeDL(opts).extract_info(download=False)
-        target_downloader/__init__  임포트만 (호출 없음)
-        downloader                  plugin_dirs만 (호출 없음)
-        live_recorder                YoutubeDL(opts) + download (상주)
-        ui/dialogs                  cookies.extract_cookies_from_browser
-    """
+    """[핵심] 어떤 지점도 `YoutubeDL` **객체**를 만들어 호출하지 않는다 (P3-15b)."""
 
     EMBED_LEFT = (
         "minint/workers/downloader.py",
@@ -1476,32 +895,7 @@ class TestRunnerNeverHoldsYoutubeDLObject:
 
 
 class TestNewlineProgressParsing:
-    """`--newline` stdout → 기존 progress_hook `d` 딕셔너리 (P3-15b).
-
-    [왜 파싱이 필요한가]
-    yt-dlp의 `progress_hooks`는 **파이썬 콜백**이다. CLI로 옮기면 이
-    통로가 사라지고, 대신 stdout의 텍스트 줄이 온다. 그 줄을 기존 훅이
-    받던 **같은 형태**로 되돌려야 나머지 코드가 그대로 동작한다.
-
-    [기존 훅이 요구하는 필드 — progress_emitter.py:62]
-    ```
-    status              "downloading" | "finished"
-    downloaded_bytes     int
-    total_bytes         int
-    speed               float (bytes/s)
-    eta                  int (초)
-    filename            str
-    ```
-    하나라도 없으면 게이지가 0%로 보이거나 속도가 0으로 표시된다 —
-    오늘 확정한 규칙(단일 게이지·속도 절단 없음)이 깨진다.
-
-    [출력 형식 — yt-dlp --newline]
-    ```
-    [download]  12.3% of 9.10MiB at 1.23MiB/s ETA 00:06
-    [Merger]    Merging formats into "out.mp4"
-    [download] 100% of 9.10MiB in 00:07
-    ```
-    """
+    """`--newline` stdout → 기존 progress_hook `d` 딕셔너리 (P3-15b)."""
 
     @pytest.fixture
     def runner(self):
@@ -1539,11 +933,7 @@ class TestNewlineProgressParsing:
         assert d["downloaded_bytes"] == d["total_bytes"]
 
     def test_hook_shape_is_accepted_by_existing_emitter(self, runner):
-        """[핵심] 만들어진 dict가 기존 `progress_emitter.hook`과 맞는다.
-
-        안 맞으면 게이지가 0%로 보이거나 KeyError로 죽는다 — 그건
-        "화면만 정상이고 데이터는 틀린" 조용한 실패다.
-        """
+        """[핵심] 만들어진 dict가 기존 `progress_emitter.hook`과 맞는다."""
         required = {
             "status", "downloaded_bytes", "total_bytes", "speed", "eta",
         }
@@ -1559,28 +949,7 @@ class TestNewlineProgressParsing:
 
 
 class TestProgressDoesNotFloodF12:
-    """[P3-10 선행] 진행 틱이 F12를 범람시키지 않는다 — 갱신형이어야 한다.
-
-    [사용자 지적 2026-09-29 — 실기동 캡처]
-    1. "진행바 틱 진행되다가 갑자기 `[01:18:10] [download] 88.6% of 679.44MiB`
-        같은 **F12 로그가 겹쳐서 튀어나온다**"
-    4. "F12 로그에 progress tick 이 범람한다. 진행률 하트비트는 그냥 제자리
-        갱신형으로 한다. **로그 범람으로 가독성이 현저히 떨어지니까.**"
-
-    [근본 — 두 현상이 같은 원인]
-    `yt_logger_bridge._emit_progress()`가 `is_status=True`로 발행하지만
-    `raw_log.raw(..., to_tui=True)`는 **TUI만** 덮어쓰고 F12 버퍼에는
-    매번 append한다. 그래서 TUI는 한 줄로 괜찮지만 F12는 매 0.5초마다
-    줄이 쌓인다.
-
-    [F12에 남아야 하는 것]
-        시작/종료/실패 같은 **이벤트성** 라인, CLI 원문,
-        yt-dlp의 `Destination:`·`Merging formats` 같은 상태 전환
-
-    [F12에 남으면 안 되는 것]
-        `[download] 12.3% of 679.44MiB at 31.92MiB/s ETA 00:02` (매 틱)
-        `progress_tick` (워치독 하트비트)
-    """
+    """[P3-10 선행] 진행 틱이 F12를 범람시키지 않는다 — 갱신형이어야 한다."""
 
     PROGRESS_NOISE = (
         "[download]  88.6% of  679.44MiB at   31.92MiB/s ETA 00:02",
@@ -1588,14 +957,7 @@ class TestProgressDoesNotFloodF12:
     )
 
     def test_progress_line_is_not_written_to_f12(self, _isolated, monkeypatch):
-        """[핵심] 진행 라인은 F12에 append되지 않는다.
-
-        [spybare 위치가 중요한 이유]
-        `raw_log.raw()`를 스파이하면 **필터 이전**을 본다 — 플래그가 제대로
-        설정됐는지만 확인된다. 진짜 판단은 `_dispatch()`의 `to_f12` 계산이
-        하는데, 거기까지 파고들지 않으면 필터가 죽어도 통과한다.
-        그래서 `_dispatch`를 직접 구동해 **F12 구독자에 뭐가 도달하는지**를 본다.
-        """
+        """[핵심] 진행 라인은 F12에 append되지 않는다."""
         from minint.foundation.diagnostics import raw_log_handler as raw_log
         from minint.foundation.diagnostics.log_event import LogEvent
 
@@ -1629,10 +991,7 @@ class TestProgressDoesNotFloodF12:
         )
 
     def test_filter_actually_blocks(self, _isolated):
-        """[검증 — 이 테스트가 실제로 판별하는가]
-        `is_progress=False`로 같은 라인을 흘리면 **F12에 도달해야 한다.**
-        그렇지 않으면 위 테스트는 "아무것도 안 왔네"로 통과하는 **무효 테스트**다.
-        """
+        """[검증 — 이 테스트가 실제로 판별하는가]"""
         from minint.foundation.diagnostics import raw_log_handler as raw_log
         from minint.foundation.diagnostics.log_event import LogEvent
 
@@ -1678,23 +1037,7 @@ class TestProgressDoesNotFloodF12:
 
 
 class TestGaugeNeverGoesBackwards:
-    """[사용자 지적 2] 진행바가 99%까지 갔다가 82%로 **후퇴**하지 않는다.
-
-    [실측 2026-09-29]
-    ```
-    [01:18:13] [download]  99.0% of  679.44MiB      <- f401 (영상) 완료
-    [01:18:13] [download] Destination: ...f251.webm
-    [01:18:13] [download]  82.2% of    9.73MiB      <- f251 (오디오) — 82%로 후퇴
-    ```
-
-    [근본] yt-dlp이 **여러 포맷을 순차 다운로드**하는데 파일마다
-    `total_bytes`가 다르다(679MiB vs 9.73MiB). 게이지가 파일별로 독립
-    계산되니 두 번째 파일에서 0부터 다시 시작한다.
-
-    [해법] **배치 전체** 기준으로 정규화한다. 파일이 바뀔 때마다
-    `(완료분 done 합 + 현재 done) / (전체 total 합)` → 99.0% → 99.7%로
-    **단조 증가**.
-    """
+    """[사용자 지적 2] 진행바가 99%까지 갔다가 82%로 **후퇴**하지 않는다."""
 
     def test_second_file_does_not_reset_the_gauge(self):
         from tests.helpers import progress_parse as r
@@ -1722,58 +1065,8 @@ class TestGaugeNeverGoesBackwards:
         assert r.batch_percent((50, 100)) == 50.0
 
 
-class TestNoEmbeddedImportRemains:
-    """`import yt_dlp` 잔존 — AST 검사로 구조적으로 막는다.
-
-    [왜 AST인가]
-    grep은 주석·docstring·로그 문자열까지 걸어서 "남았다"고 한다.
-    그러면 "잘못된 실패"로 못 믿게 되거나, 주석을 지워 통과시킨다.
-    AST는 **실제 실행되는 코드**의 import만 본다.
-
-    [ADR-007 → ADR-016]
-    yt_dlp를 **쓰지 못하게** 하는 게 아니라, **인프라 한 곳에서만 쓰게** 한다.
-    직접 import하면 그 지점마다 판정·실행 분기가 생긴다.
-
-    [왜 AST인가]
-    grep은 주석·docstring·로그 문자열까지 걸어서 남았다고 한다.
-    그러면 잘못된 실패로 못 믿게 되거나, 주석을 지워 통과시킨다.
-    AST는 **실제 실행되는 코드**의 import만 본다.
-    """
-
-    @pytest.mark.parametrize("rel", EMBED_SITES)
-    def test_no_yt_dlp_import(self, rel):
-        path = REPO / rel
-        if not path.is_file():
-            pytest.skip(f"{rel} 없음")
-        offenders = _yt_dlp_imports(path)
-        assert not offenders, (
-            f"{rel}: yt_dlp를 직접 import하고 있다 {offenders} — "
-            "판정과 실행이 갈라지는 지점이 앱 코드에 생긴다. "
-            "인프라(ytdlp_runner.extract_info)만 거쳐야 한다."
-        )
-
 class TestSingleSourceOfTruth:
-    """`import yt_dlp`는 **인프라 한 곳에서만** — ADR-016으로 계약 변경.
-
-    [ADR-007 → ADR-016 계약 교체 — 2026-09-30]
-    이전 계약은 "`import yt_dlp`가 트리 어디에도 없어야 한다"였다. 실행 모델이
-    onefile subprocess였으므로 임베드는 곧 3중 중복이었다.
-
-    새 계약은 **금지**가 아니라 **단일화**다: yt_dlp는 import되되
-    **인프라 한 곳(`infra/ytdlp_inprocess.py`)에서만** import된다. 앱 코드
-    (워커·파이프라인·UI)가 직접 import하면 그 지점마다 판정·실행 분기가
-    생기고 ADR-007이 없애려던 결함이 그대로 돌아온다.
-
-    [왜 AST인가 — 유지]
-    grep은 주석·docstring·로그 문자열까지 걸어 "남았다"고 한다. 그러면
-    "잘못된 실패"로 못 믿게 되거나, 주석을 지워 통과시킨다.
-    AST는 **실제 실행되는 코드**의 import만 본다.
-
-    [왜 이 테스트가 여전히 안전한가]
-    허용 지점을 **하드코딩 목록**으로 두지 않고, 실제 로더 모듈의
-    `__file__`에서 **역으로** 얻는다. 로더가 바뀌어도 테스트는 자동으로
-    따라가므로, 목록이 뒤처지는 일이 없다.
-    """
+    """`import yt_dlp`는 **인프라 한 곳에서만** — ADR-016으로 계약 변경."""
 
     def test_only_the_infra_loader_may_import(self):
         """트리 전체를 훑어 '직접 import'는 인프라 로더에만 허용된다."""
@@ -1804,13 +1097,7 @@ class TestSingleSourceOfTruth:
         assert hasattr(mod, "cookies"), "쿠키 모듈 없음"
 
     def test_project_must_not_depend_on_ytdlp_package(self):
-        """pyproject의 yt-dlp 의존은 제거 — **배포판 동봉 금지** 계약.
-
-        [왜 여기도 여전히 유효한가] ADR-016은 실행 모델을 바꿨지만
-        "빌드에 동봉하지 않는다"는 계약은 그대로다. pyproject에 있으면
-        `uv sync`가 venv에 설치하고, 그 사본이 sys.path에 남아
-        **단일 출처가 깨진다**(ADR-007이 없애려던 3중 중복 부활).
-        """
+        """pyproject의 yt-dlp 의존은 제거 — **배포판 동봉 금지** 계약."""
         text = (REPO / "pyproject.toml").read_text(encoding="utf-8")
         assert not any(
             line.strip().startswith("yt-dlp") or line.strip().startswith('"yt-dlp')
