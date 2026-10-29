@@ -1,7 +1,7 @@
 """Y-2a 모델·delegate — Qt 필요, main_window 미배선."""
 import time
 
-from PySide6.QtCore import QModelIndex
+from PySide6.QtCore import QModelIndex, QRect, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QListView, QStyleOptionViewItem
 
@@ -77,6 +77,40 @@ def test_delegate_size_and_paint(qapp):
         d.paint(p, opt, m.index(0, 0))
     finally:
         p.end()
+
+
+def test_delegate_paints_visible_ink(qapp):
+    """[P4-2] paint가 실제로 잉크를 남기는지 픽셀로 고정한다."""
+    m = LogRowModel()
+    m.append_rows([Row(text="WWWW", spans=(("WWWW", "#ff0000"),), key=0)])
+    d = RowDelegate()
+    opt = QStyleOptionViewItem()
+    opt.rect = QRect(0, 0, 400, int(TUI_ROW_H))
+    img = QImage(400, int(TUI_ROW_H), QImage.Format.Format_ARGB32)
+    img.fill(Qt.GlobalColor.white)
+    p = QPainter(img)
+    try:
+        d.paint(p, opt, m.index(0, 0))
+    finally:
+        p.end()
+    reds = sum(
+        1
+        for y in range(img.height())
+        for x in range(img.width())
+        if (c := img.pixelColor(x, y)).red() > 180
+        and c.green() < 120
+        and c.blue() < 120
+    )
+    assert reds > 0, "paint가 아무 픽셀도 칠하지 않았다"
+
+
+def test_model_public_rows_and_text_lines(qapp):
+    m = LogRowModel()
+    m.append_rows(_rows(3))
+    assert [r.text for r in m.rows()] == ["l0", "l1", "l2"]
+    assert m.text_lines() == ["l0", "l1", "l2"]
+    m.rows().clear()
+    assert m.rowCount() == 3, "rows()는 내부를 복사해야 한다"
 
 
 def test_vline_xs_math(qapp):

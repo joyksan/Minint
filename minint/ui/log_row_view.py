@@ -130,6 +130,14 @@ class LogRowModel(QAbstractListModel):
         """행 스냅샷 — 테스트·진단용 읽기 전용 복사."""
         return list(self._rows)
 
+    def rows(self) -> list[Row]:
+        """공개 행 계약 — 모델 내부를 직접 읽지 않는다."""
+        return list(self._rows)
+
+    def text_lines(self) -> list[str]:
+        """공개 텍스트 계약 — 행 텍스트만 순서대로."""
+        return [row.text for row in self._rows]
+
     def remove_rows_at(self, pos: int, count: int) -> bool:
         if count <= 0 or not (0 <= pos < len(self._rows)):
             return False
