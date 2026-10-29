@@ -12,6 +12,7 @@ from __future__ import annotations
 from minint.core.url_normalizer import same_target
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 
 
 def _entry_title(e: dict) -> str:
@@ -37,14 +38,12 @@ def _entry_title(e: dict) -> str:
             _vid = ""
         if _vid:
             return _vid
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._entry_title:40"):
             import re as _re
 
             _m = _re.search(r"chzzk\.naver\.com/video/(\d+)", _u)
             if _m:
                 return _m.group(1)
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 URL 유지
-            pass
         return _u
     except Exception:  # noqa: BLE001 — 판정 실패 시 빈값
         return ""
@@ -74,7 +73,7 @@ def _entry_gate_badges(e: dict) -> list:
     - ADULT: age_limit > 0 (needs_pot와 동일 기준).
     """
     out: list = []
-    try:
+    with guard(Boundary.UI_SLOT, "entry_flow._entry_gate_badges:77"):
         if not isinstance(e, dict):
             return out
         _av = str(e.get("availability") or "").strip().lower()
@@ -83,8 +82,6 @@ def _entry_gate_badges(e: dict) -> list:
         _al = e.get("age_limit")
         if isinstance(_al, (int, float)) and _al > 0:
             out.append("ADULT")
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 뱃지 없음
-        pass
     return out
 
 
@@ -119,7 +116,7 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
             tab_url)
     except Exception:  # noqa: BLE001 — 분류 실패 시 video
         kind = "video"
-    try:
+    with guard(Boundary.UI_SLOT, "entry_flow._entry_display_kind:122"):
         _ls = str((e or {}).get("live_state") or "")
         if kind == "video" and _ls == "over":
             return "STREAMED"
@@ -136,18 +133,14 @@ def _entry_display_kind(e: dict, tab_url: str) -> str:
             return "PRIVATE"
         if kind == "video" and _ec in ("unavailable", "not found"):
             return "N/A"
-    except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원 kind
-        pass
     # [미검증 표기] active인데 길이도 probe 표식도 없으면 [video?].
     # 용기(낱영상)는 아는 사실, 존재·생방송·가용성은 모름 — 색은 그대로
     # (의심은 종류가 아니라 표시만). 비활성행은 dim이 이미 말하므로 제외.
-    try:
+    with guard(Boundary.UI_SLOT, "entry_flow._entry_display_kind:144"):
         if (kind == "video" and not _entry_is_disabled(e)
                 and not isinstance((e or {}).get("duration"), (int, float))
                 and "live_state" not in (e or {})):
             return "video?"
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 원 kind
-        pass
     return kind
 
 
@@ -174,14 +167,12 @@ class EntryFlowMixin:
         ctrl = getattr(self.win, "_format_picker_controller", None)
         if ctrl is None:
             return
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._refresh_entry_picker:177"):
             if isinstance(ctrl, EntryPickerController):
                 self._close_pick()
             else:
                 ctrl.update_data(variants=data.get("variants"))
                 ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 표 갱신 실패 무시
-            pass
 
 
     def _open_entry(self, data) -> None:
@@ -255,18 +246,16 @@ class EntryFlowMixin:
 
     def _entry_target_batch(self):
         """ENTRY 소유 배치 — [lst] 연결 우선, base URL 매칭 폴백."""
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._entry_target_batch:258"):
             tm = getattr(self.win, "task_manager", None)
             if tm is None:
                 return None
-            try:
+            with guard(Boundary.UI_SLOT, "entry_flow._entry_target_batch:262"):
                 link = getattr(self.win, "_entry_batch_id", None)
                 if link is not None:
                     target = tm.get_batch(link)
                     if target is not None:
                         return target
-            except Exception:  # noqa: BLE001, S110 — 연결 조회 실패 무시
-                pass
             curl = getattr(self.win, "base_anim_url", "") or ""
             if not curl:
                 return None
@@ -274,14 +263,12 @@ class EntryFlowMixin:
                 src = getattr(b, "source_url", "") or ""
                 if same_target(src, curl):
                     return b
-        except Exception:  # noqa: BLE001, S110 — 해소 실패 시 없음
-            pass
         return None
 
 
     def _entry_anchor_ids(self) -> tuple[str | None, str | None]:
         """ENTRY 앵커 (삽입 L3, 노출 L1) — 배치 우선, 태스크 폴백."""
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._entry_anchor_ids:284"):
             from minint.ui.task_card_console import batch_line_id
 
             target = self._entry_target_batch()
@@ -290,8 +277,6 @@ class EntryFlowMixin:
                     batch_line_id(target.batch_id, 4),
                     batch_line_id(target.batch_id, 1),
                 )
-        except Exception:  # noqa: BLE001, S110 — 배치 해소 실패 시 태스크 폴백
-            pass
         anchor = self._pick_anchor_id(4)
         if anchor is None:
             return None, None
@@ -377,54 +362,40 @@ class EntryFlowMixin:
         # [HAVE] 보유분은 미체크 기본 (활성화 가능) + 빈 미니바 선시.
         # 소유 배치 확정분이 있으면 그 선택이 우선 (위 _checked).
         if _checked is None:
-            try:
+            with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:380"):
                 _have_idx = {i for i, e in enumerate(entries)
                              if isinstance(e, dict) and e.get("have")}
                 if _have_idx:
                     ctrl._checked = set(getattr(ctrl, "_checked", set())) - _have_idx
-            except Exception:  # noqa: BLE001, S110 — 실패 시 전체선택 유지
-                pass
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:387"):
             ctrl._progress = {str((e or {}).get("url") or ""): (0.0, "")
                              for e in entries if (e or {}).get("url")}
-        except Exception:  # noqa: BLE001, S110 — 실패 시 컬럼 없음
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:392"):
             ctrl._expanded = dict(expanded)
-        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            pass
         ctrl.set_console(self.win.console)
         ctrl.entry_confirmed.connect(self._on_entry_confirmed)
         ctrl.entry_cancelled.connect(self._on_entry_cancelled)
         self.win._format_picker_controller = ctrl
         # [카드 앵커] 배치 [lst]이면 해당 카드 4행 아래에 표를 끼운다 —
         # 카드 상단 고정 노출과 짝. 앵커 없으면 끝 append + 표 상단 폴백.
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:402"):
             _anchor, _reveal = self._entry_anchor_ids()
             ctrl._anchor_component_id = _anchor
             ctrl._reveal_component_id = _reveal
-        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:408"):
             ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            pass
         self._install_pick_devices(ctrl)
         ctrl.render_to_console()
         # [픽셀선] ENTRY 구분선 실선 기하 전달 (렌더 뒤 — row_ids 기록 후).
         # 스냅샷이라 참조 없음. 닫을 때 치운다.
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:416"):
             _view = getattr(getattr(self.win, "console", None), "view", None)
             if _view is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:419"):
                     _view.picker_row_ids = list(
                         (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
-                except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            pass
         # [sav 표시] 소유 배치 카드 6슬롯을 [sav]로 — 닫힐 때 복원한다.
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:427"):
             _tb = self._entry_target_batch()
             if _tb is not None and hasattr(self.win, "task_manager"):
                 from minint.ui.task_card_console import refresh_batch_card
@@ -434,8 +405,6 @@ class EntryFlowMixin:
                     self.win.task_manager.batch_members(_tb.batch_id),
                     pick_open=True,
                 )
-        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            pass
 
 
     def _on_entry_key(self, key, modifiers) -> None:
@@ -468,7 +437,7 @@ class EntryFlowMixin:
         표 체크 → 평탄 URL → 배치 selected → `▪ N · M selected · 시간`.
         확정(enqueue·닫기)은 [sav]/Enter 때만 — 여기는 미리보기 갱신뿐이다.
         """
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._refresh_entry_spec:471"):
             from minint.ui.components.format_picker_overlay import (
                 EntryPickerController,
             )
@@ -531,8 +500,6 @@ class EntryFlowMixin:
                 tm.batch_members(_target.batch_id),
                 pick_open=self._batch_pick_open(_target.batch_id),
             )
-        except Exception:  # noqa: BLE001, S110 — 미리보기 실패가 선택을 막지 않음
-            pass
 
 
     def _on_entry_confirmed(self, entries: list) -> None:
@@ -563,12 +530,12 @@ class EntryFlowMixin:
                 durls.extend(mem or [u])
             else:
                 durls.append(u)
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:566"):
             # source=확정 시점 입력 원문 (pick 중 읽기전용 잠금이라 불변).
             # 플리 분석 흐름과 txt 배치 흐름이 여기서 합류한다.
             # [중복 제거] 플리 전개+직접 선택이 같은 영상을 두 번 넣는다 —
             # 순서 유지 dedup (아카이브 스킵줄 중복 방지).
-            try:
+            with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:571"):
                 _seen = set()
                 _uniq = []
                 for _u in durls:
@@ -576,8 +543,6 @@ class EntryFlowMixin:
                         _seen.add(_u)
                         _uniq.append(_u)
                 durls = _uniq
-            except Exception:  # noqa: BLE001, S110 — dedup 실패 시 원본 유지
-                pass
             try:
                 _source = self.win.action_bar.url_input.text().strip()
             except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
@@ -588,11 +553,9 @@ class EntryFlowMixin:
                 "urls": urls,
                 "download_urls": durls,
             }
-        except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-            pass
         # 확정 video 총수 — Start 분모용. 표시줄은 카드 L2가 맡는다
         # (레거시 확정 피드백줄 삭제 — 카드와 중복이라 고아만 낳았다).
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:595"):
             sel = list(entries or [])
             play_urls = [e.get("url") for e in sel
                          if str(e.get("kind") or "") == "Playlist" and e.get("url")]
@@ -600,17 +563,13 @@ class EntryFlowMixin:
                 direct = sum(1 for e in sel
                              if str(e.get("kind") or "") != "Playlist")
                 vids = direct + sum(len(_exp.get(u) or []) for u in play_urls)
-                try:
+                with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:603"):
                     self.win._confirmed_entries["video_total"] = vids
-                except Exception:  # noqa: BLE001, S110 — 저장 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 계산 실패가 확정을 막지 않음
-            pass
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
         # 종류는 탭 확정(shorts)만 단언하고 나머지는 표시 SSOT에 맡긴다.
         # [S3] 목록 카드 selected 반영 — 분자·duration 동적 연동.
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:613"):
             if durls and hasattr(self.win, "enqueue_urls_to_task_manager"):
                 _titles = {}
                 _kinds = {}
@@ -626,12 +585,10 @@ class EntryFlowMixin:
                         _t.title = _titles[_t.url]
                     if not _t.kind and _t.url in _kinds:
                         _t.kind = _kinds[_t.url]
-        except Exception:  # noqa: BLE001, S110 — 등록 실패가 확정을 막지 않음
-            pass
         # [S3] 확정 선택을 목록 배치에 반영 — 분자·duration 동적 연동.
         # ENTRY를 배치 [lst]에서 열었으면 그 배치, 아니면 base 분석 URL의
         # source_url 배치를 찾아 selected(평탄 URL)를 쓴다.
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:634"):
             if hasattr(self.win, "task_manager"):
                 from minint.ui.task_card_console import refresh_batch_card
 
@@ -653,32 +610,22 @@ class EntryFlowMixin:
                             _target = _b
                             break
                 if _target is not None:
-                    try:
+                    with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:656"):
                         _target.selected = list(_sel_urls)
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
-                    try:
+                    with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:660"):
                         refresh_batch_card(
                             self.win.console, _target,
                             self.win.task_manager.batch_members(_target.batch_id),
                             pick_open=self._batch_pick_open(_target.batch_id),
                         )
-                    except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                        pass
-        except Exception:  # noqa: BLE001, S110 — 반영 실패가 확정을 막지 않음
-            pass
         self.win.update_ui_state()
 
 
     def _on_entry_cancelled(self) -> None:
         """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_cancelled:675"):
             self.win._confirmed_entries = None
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "entry_flow._on_entry_cancelled:679"):
             self.win._entry_batch_id = None
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
         self._close_pick()
         self.win.update_ui_state()
