@@ -6,6 +6,8 @@
 """
 from __future__ import annotations
 
+from minint.foundation.errors import Boundary, guard
+
 
 def zone_rects(text: str, zones, metrics) -> list:
     """zone → 픽셀 rect [(action, x0, x1)] — 누적 advance, 드리프트 없음.
@@ -42,21 +44,19 @@ def zone_rects(text: str, zones, metrics) -> list:
 
 def paint_metrics(view):
     """그리기 폰트 메트릭 — delegate 페인트와 동일 폰트 (드리프트 방지)."""
-    try:
+    with guard(Boundary.UI_SLOT, "row_interact.paint_metrics:45"):
         delegate = view.itemDelegate()
         _font = getattr(delegate, "_font", None)
         if _font is not None:
             from PySide6.QtGui import QFontMetrics
 
             return QFontMetrics(_font)
-    except Exception:  # noqa: BLE001, S110 — 폴백은 뷰 메트릭
-        pass
     return view.fontMetrics()
 
 
 def hit_zone_at(row, x_px: float, metrics) -> tuple:
     """x 픽셀 → (zone 인덱스, 액션) (호버 하이라이트용)."""
-    try:
+    with guard(Boundary.UI_SLOT, "row_interact.hit_zone_at:59"):
         zones = tuple(getattr(row, "zones", None) or ())
         if not zones:
             return None, None
@@ -64,8 +64,6 @@ def hit_zone_at(row, x_px: float, metrics) -> tuple:
         for i, (action, x0, x1) in enumerate(rects):
             if x0 <= float(x_px) < x1:
                 return i, action
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 무반응
-        pass
     return None, None
 
 

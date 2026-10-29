@@ -9,6 +9,7 @@ from __future__ import annotations
 from minint.core.content_type import _media_kind_for_display
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 
 
 class PickSpecMixin:
@@ -17,7 +18,7 @@ class PickSpecMixin:
     def _note_spec_owner_for_url(self, url: str | None) -> None:
         """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "pick_spec._note_spec_owner_for_url:20"):
             if not url or not hasattr(win, "_task_matching_url"):
                 return
             t = win._task_matching_url(str(url))
@@ -25,14 +26,12 @@ class PickSpecMixin:
                 return
             win._spec_owner = (
                 win._spec_component_id(), "task", t.task_id)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            pass
 
 
     def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
         """소유 확정줄 제거 — 현 세대 것이고 주인이 맞을 때만."""
         win = self.win
-        try:
+        with guard(Boundary.UI_SLOT, "pick_spec._remove_owned_spec_line:35"):
             owner = getattr(win, "_spec_owner", None)
             if not owner or len(owner) != 3:
                 return
@@ -46,8 +45,6 @@ class PickSpecMixin:
             if callable(remove):
                 remove(spec_id)
             win._spec_owner = None
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
 
     def _refresh_pick_spec(self) -> None:
@@ -58,7 +55,7 @@ class PickSpecMixin:
             return
         if getattr(ctrl, "_data_seq", None) != getattr(win, "_extracted_seq", None):
             return
-        try:
+        with guard(Boundary.UI_SLOT, "pick_spec._refresh_pick_spec:61"):
             platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
             v_id = getattr(ctrl, "selected_video_id", "")
             a_id = getattr(ctrl, "selected_audio_id", "")
@@ -67,14 +64,10 @@ class PickSpecMixin:
             sync = getattr(win, "_sync_pick_ids_to_tasks", None)
             if callable(sync):
                 sync(v_id, a_id)
-            try:
+            with guard(Boundary.UI_SLOT, "pick_spec._refresh_pick_spec:70"):
                 _note = getattr(win, "_note_spec_owner_for_url", None)
                 if callable(_note):
                     _note(win._pick_ctrl._pick_first_url())
-            except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-                pass
-        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패가 선택을 막지 않음
-            pass
 
 
     def _spec_component_id(self) -> str:

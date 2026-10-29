@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 # minint/ui/components/format_picker_overlay.py
 """[v4.0.0] 수동 포맷 선택 상태 컨트롤러 (Console Lifecycle Controller).
 
@@ -415,14 +418,10 @@ class FormatPickerController(QObject):
         키보드 이동(제자리 치환 경로)은 _follow_selection 최소 이동을 유지 —
         이 함수는 첫 삽입 때만 탄다.
         """
-        try:
+        with guard(Boundary.UI_SLOT, "format_picker_overlay._reveal_from_top:418"):
             self._reveal_now()
-        except Exception:  # noqa: BLE001, S110 — 노출 실패가 렌더를 막지 않음
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "format_picker_overlay._reveal_from_top:422"):
             QTimer.singleShot(0, self._reveal_after_layout)
-        except Exception:  # noqa: BLE001, S110 — 예약 실패 무시
-            pass
 
     def _reveal_row(self) -> int:
         """오픈 노출 기준 행 — 현재 선택행 (신규 오픈은 0)."""
@@ -451,12 +450,10 @@ class FormatPickerController(QObject):
 
     def _reveal_after_layout(self) -> None:
         """지연 1회 재고정 — 동기 시점 레이아웃 미완 보정."""
-        try:
+        with guard(Boundary.UI_SLOT, "format_picker_overlay._reveal_after_layout:454"):
             if getattr(self, "_console", None) is None:
                 return
             self._reveal_now()
-        except Exception:  # noqa: BLE001, S110 — 노출 실패 무시
-            pass
 
     def picker_rule_geometry(self) -> dict | None:
         """픽셀선 기하 스냅샷 — 표 행(row_ids).
@@ -475,7 +472,7 @@ class FormatPickerController(QObject):
         [U25] 키보드 이동이 화면 밖으로 나가던 수리. 마우스 클릭은 이미
         보이는 행이라 보존된 스크롤 그대로 + 여기도 no-op이다.
         """
-        try:
+        with guard(Boundary.UI_SLOT, "format_picker_overlay._follow_selection:478"):
             follow = getattr(self._console, "scroll_to_row", None)
             if not callable(follow):
                 return
@@ -483,8 +480,6 @@ class FormatPickerController(QObject):
                 follow(self._video_index)
             else:
                 follow(self._audio_index)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
-            pass
 
     def remove_from_console(self):
         """콘솔에서 포맷 선택 표 블록 제거 — 엔트리ごと 삭제한다."""
@@ -718,7 +713,7 @@ class EntryPickerController(FormatPickerController):
             return 0
 
     def _follow_selection(self) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "format_picker_overlay._follow_selection:721"):
             follow = getattr(self._console, "scroll_to_row", None)
             if callable(follow):
                 try:
@@ -726,8 +721,6 @@ class EntryPickerController(FormatPickerController):
                 except Exception:  # noqa: BLE001 — 판정 실패 시 선두
                     _fi = 0
                 follow("all" if _fi == -1 else _fi)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패가 렌더를 막지 않음
-            pass
 
 
 # 백워드 호환성을 위한 별칭 (기존 코드가 FormatPickerOverlay를 import하는 경우)
