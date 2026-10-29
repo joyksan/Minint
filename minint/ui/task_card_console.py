@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from minint.core.task_model import BatchGroup, DownloadTask
+from minint.foundation.errors import Boundary, guard
 from minint.ui.task_card_batch import (
     batch_button_zones,
     batch_card_spans,
@@ -68,10 +69,8 @@ def _ledger(console: ConciseLogConsole) -> _CardLedger:
     led = getattr(console, "_card_ledger", None)
     if not isinstance(led, _CardLedger):
         led = _CardLedger()
-        try:
+        with guard(Boundary.UI_SLOT, "task_card_console._ledger:71"):
             console._card_ledger = led
-        except Exception:  # noqa: BLE001, S110 — 부착 실패 시 호출 내 유효
-            pass
     return led
 
 
@@ -112,12 +111,10 @@ def seed_batch_card(
     pick_open: bool = False,
 ) -> None:
     """배치 카드 4줄 시드 — 첫 기록은 무조건 쓴다 (꼬리 상태줄 정리 포함)."""
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_console.seed_batch_card:115"):
         clear = getattr(console, "clear_status_line", None)
         if callable(clear):
             clear()
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
     _ledger(console).seed(_batch_root(batch.batch_id))
     _write_batch_lines(console, batch, members, True, None, pick_open)
 
@@ -196,12 +193,10 @@ def seed_task_card(console: ConciseLogConsole, task: DownloadTask) -> None:
     꼬리 상태줄(analyzing...)이 살아 있으면 먼저 치운다 — 카드 1행이
     그 자리를 잇는다. 상태가 아니면 no-op이다.
     """
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_console.seed_task_card:199"):
         clear = getattr(console, "clear_status_line", None)
         if callable(clear):
             clear()
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
     _ledger(console).seed(_card_root(task.task_id))
     _write_lines(console, task, True)
 

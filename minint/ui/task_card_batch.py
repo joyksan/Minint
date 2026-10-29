@@ -12,6 +12,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
     _log_bar,
     bar_spans,
 )
+from minint.foundation.errors import Boundary, guard
 from minint.ui.task_card_text import (
     BAR_WIDTH,
     BUTTON_SEP,
@@ -52,15 +53,13 @@ def _kind_gutter(task: DownloadTask) -> tuple[str, str]:
 
 def _list_unit(task: DownloadTask) -> str:
     """L2 단위어 — Playlists/Shorts 탭만 고유, 나머지는 Videos (D1 대문 통일)."""
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_batch._list_unit:55"):
         if str(task.kind or "").strip().lower() == "page":
             tab = str(task.page_tab or "").strip().lower()
             if tab == "playlists":
                 return "Playlists"
             if tab == "shorts":
                 return "Shorts"
-    except Exception:  # noqa: BLE001, S110 — 파손 시 videos
-        pass
     return "Videos"
 
 def _list_video_urls(task: DownloadTask) -> list[str]:
@@ -131,7 +130,7 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
                 nsel += 1
                 vids.append(u)
     dur = ""
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_batch._list_counts:134"):
         from minint.core.media import selected_time_summary as _sum
 
         by_url: dict = {}
@@ -147,8 +146,6 @@ def _list_counts(task: DownloadTask) -> tuple[int, int, str]:
             for u in vids
         ]
         dur = _sum(pseudo, {})
-    except Exception:  # noqa: BLE001, S110 — 시간 실패 시 생략
-        pass
     return total, nsel, dur
 
 # ── 배치 카드 (부모 1장) ──────────────────────────────────────
@@ -177,14 +174,12 @@ def batch_actions(bstate: TaskState, pick_open: bool = False) -> tuple[str, ...]
 
 def _batch_speed(members: list[DownloadTask]) -> str:
     """첫 진행 중 멤버 속도 (L3용, 없으면 빈값)."""
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_batch._batch_speed:180"):
         for m in members or []:
             if getattr(m, "state", None) == TaskState.DOWNLOADING:
                 _s = str(getattr(m, "speed", "") or "")
                 if _s:
                     return _s
-    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈값
-        pass
     return ""
 
 
@@ -270,7 +265,7 @@ def _batch_bar(batch, members: list[DownloadTask]) -> tuple[float, str, bool, in
     except Exception:  # noqa: BLE001 — 시계 실패 시 대기 없음
         _wait_until, _now = 0.0, 0.0
     if _wait_until > _now and getattr(batch, "entries", None):
-        try:
+        with guard(Boundary.UI_SLOT, "task_card_batch._batch_bar:273"):
             _p, _t, _c, succ, fail, skip, _cf, _cs = _batch_progress(batch, members)
             _done = succ + fail + skip
             _total = _t or 0
@@ -279,8 +274,6 @@ def _batch_bar(batch, members: list[DownloadTask]) -> tuple[float, str, bool, in
 
             _ns = max(0, _math.ceil(_wait_until - _now))
             return max(0.0, min(1.0, _frac)), "warn", False, _ns
-        except Exception:  # noqa: BLE001, S110 — 계산 실패 시 기존 분기
-            pass
     if bstate == TaskState.FINISHED:
         return 1.0, "value", False, None
     if bstate == TaskState.FAILED:
@@ -419,12 +412,10 @@ def _batch_progress(batch, members: list[DownloadTask]) -> tuple[int, int, str, 
     vids = _batch_selected_videos(batch)
     total = len(vids)
     by_url = {}
-    try:
+    with guard(Boundary.UI_SLOT, "task_card_batch._batch_progress:422"):
         for t in members or []:
             if t.url:
                 by_url[t.url] = t
-    except Exception:  # noqa: BLE001, S110 — 멤버 파손 시 0
-        pass
     succ = fail = skip = done = 0
     cur = ""
     cur_frac = 0.0

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from minint.core.task_model import TaskState
+from minint.foundation.errors import Boundary, guard
 from minint.ui.enrich_controller import _stale_enrich_rows
 
 
@@ -10,10 +11,8 @@ class MainWindowCardsMixin:
         """카드 버튼 클릭 판정 — 모델 zone 판정 (Y-2c4)."""
         _clear_hover = getattr(self, "_clear_task_hover", None)
         if callable(_clear_hover):
-            try:
+            with guard(Boundary.UI_SLOT, "card_view._on_task_card_click:13"):
                 _clear_hover()
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
         try:
             from minint.ui.row_interact import hit_action_at, paint_metrics
             from minint.ui.task_card_batch import batch_noop, batch_visual_state
@@ -64,18 +63,16 @@ class MainWindowCardsMixin:
 
     def _clear_task_hover(self) -> None:
         """호버 하이라이트+툴팁 정리 — 이전 카드만 다시 그린다."""
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._clear_task_hover:67"):
             from PySide6.QtWidgets import QToolTip
 
             QToolTip.hideText()
-        except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
-            pass
         key = getattr(self, "_hover_key", None)
         self._hover_key = None
         if not key:
             return
         cid, _index = key
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._clear_task_hover:78"):
             from minint.ui.task_card_console import (
                 batch_id_from_slot,
                 refresh_batch_card,
@@ -106,8 +103,6 @@ class MainWindowCardsMixin:
                 pick_open=(self._pick_ctrl._task_pick_open(tid)
                            if callable(getattr(self, "_task_pick_open", None)) else False),
             )
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
     def _on_task_hover(self, pos) -> bool:
         """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True."""
@@ -184,22 +179,18 @@ class MainWindowCardsMixin:
     def _on_analysis_adopted_view(self, task_id: str) -> None:
         """[G-2a] 분석 귀속 뷰 반응 — 묵은 실패줄 정리 + READY 카드 시드 예약."""
         # 묵은 실패 요약줄이 있으면 치운다 — 성공이 덮은 자리다.
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._on_analysis_adopted_view:187"):
             clear_slot = getattr(self.console, "clear_component", None)
             if callable(clear_slot):
                 clear_slot(f"analfail_{task_id}")
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         # [순서 보장] F12 감사줄은 버스 큐에 대기 중이라 직접 append하면
         # 새치기한다. singleShot(0)으로 큐를 비운 뒤 시드한다.
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._on_analysis_adopted_view:195"):
             from PySide6.QtCore import QTimer
 
             QTimer.singleShot(
                 0, lambda _tid=task_id: self._seed_task_card_later(_tid)
             )
-        except Exception:  # noqa: BLE001, S110 — 시드 예약 실패 무시
-            pass
 
     def _restart_batch_download(self, batch, refresh_first: bool = True) -> None:
         """배치 전체 재기동 — 수신済み는 시작부 프리필터가 스킵한다.
@@ -215,20 +206,16 @@ class MainWindowCardsMixin:
         except Exception:  # noqa: BLE001 — 조회 실패 시 중단
             return
         if refresh_first:
-            try:
+            with guard(Boundary.UI_SLOT, "card_view._restart_batch_download:218"):
                 if _stale_enrich_rows(batch):
                     self._enrich_ctrl._start_txt_enrich(
                         _bid, stale_only=True,
                         _after=lambda _b=batch: self._restart_batch_download(
                             _b, refresh_first=False))
                     return
-            except Exception:  # noqa: BLE001, S110 — 판정 실패 시 즉시 기동
-                pass
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._restart_batch_download:227"):
             self.download_coord._cancel_retry_waits(_bid)
-        except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._restart_batch_download:231"):
             _all_urls = [t.url for t in members if t.url]
             if not _all_urls:
                 return
@@ -236,8 +223,6 @@ class MainWindowCardsMixin:
                 _all_urls, getattr(batch, "v_id", None) or "auto",
                 getattr(batch, "a_id", None) or "auto",
             )
-        except Exception:  # noqa: BLE001, S110 — 재시작 실패 무시
-            pass
 
     def _on_batch_action(self, action: str, batch_id: str) -> None:
         """배치 카드 액션 — 배치 스코프로 단일 카드와 같은 규칙을 적용한다.
@@ -293,7 +278,7 @@ class MainWindowCardsMixin:
         control은 ui를 모른다. 핸들러 예외는 버스를 깨지 않게 여기서 삼킨다
         (기존 호출부 UI 예외 무시와 동일).
         """
-        try:
+        with guard(Boundary.UI_SLOT, "card_view._on_bus_task_card:296"):
             from minint.core.event_bus import TaskCardEvent
             if not isinstance(event, TaskCardEvent):
                 return
@@ -342,20 +327,16 @@ class MainWindowCardsMixin:
             elif event.op == "finalize":
                 finalize_task_card(self.console, task)
                 # [안1] 완료 즉시 제거 토글 (기본 OFF) — 켜져 있으면 카드 회수.
-                try:
+                with guard(Boundary.UI_SLOT, "card_view._on_bus_task_card:345"):
                     if bool(self.cfg.get("auto_remove_finished", False)):
                         from minint.ui.card_action_coordinator import (
                             handle_card_action,
                         )
 
                         handle_card_action(self, "abort", event.task_id)
-                except Exception:  # noqa: BLE001, S110 — 자동 제거 실패 무시
-                    pass
             elif event.op == "remove":
                 remove_task_card(self.console, task)
                 self.forget_card_log(event.task_id)
-        except Exception:  # noqa: BLE001, S110 — 구독 실패 무시
-            pass
 
     def on_download_finished(self, success_count, fail_count):
         self.download_coord.on_download_finished(success_count, fail_count)

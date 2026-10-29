@@ -23,6 +23,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
     display_width,
 )
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_GAP, TUI_HEADER_CHARS
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.text_parser import cap_title
 from minint.ui.theme import KIND_ROLE
 
@@ -492,10 +493,8 @@ def _spec_parts(task: DownloadTask) -> tuple[str, str]:
     def _pad(text: str, key: str) -> str:
         w = widths.get(key, 0) or 0
         if _pad_to is not None and w:
-            try:
+            with guard(Boundary.UI_SLOT, "task_card_text._pad:495"):
                 return _pad_to(text, w)
-            except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-                pass
         return text
 
     vc, vb = _vc_of(v), _br_of(v, ("vbr", "tbr", "bitrate"))
@@ -615,14 +614,12 @@ def l2_segments(task: DownloadTask) -> list[tuple[str, str]]:
         l2_lead = "▪ AUDIO ONLY "
     else:
         _res = _res_label(task)
-        try:
+        with guard(Boundary.UI_SLOT, "task_card_text.l2_segments:618"):
             _w = _task_col_widths(task).get("res", 0) or 0
             if _w:
                 from minint.core.media_tables import _pad_to as _lead_pad
 
                 _res = _lead_pad(_res, _w)
-        except Exception:  # noqa: BLE001, S110 — 패딩 실패 시 원문
-            pass
         l2_lead = f"▪ {_res} "
     l2_kind = f"{kind} " if kind else ""
     codecs, fmt = _spec_parts(task)
