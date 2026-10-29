@@ -7,12 +7,14 @@
   ctx.current_url       : str   — 현재 처리 중인 URL (실패 시 참조)
 ──────────────────────────────────────────────────────────────────
 """
+
 import os
 import re
 
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import display_width
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.site_detector import platform_of_ctx
 from minint.foundation.text_parser import cap_title
 from minint.pipeline.progress_emitter_service import (
@@ -519,12 +521,10 @@ def finalize(ctx, total, failed_targets, success_count, skip_targets=None, *, no
     _concl.lifecycle = True
     # [B2] 클릭 원자 참조 — 치지직 `completed:` 줄 폐지로 여기로 이관.
     # 다운로드가 남긴 최종 경로가 있으면 결론줄 클릭이 파일을 연다.
-    try:
+    with guard(Boundary.PROCESS, "finalizer_handler.finalize:522"):
         _ref = getattr(ctx, "_last_out_path", None)
         if _ref:
             _concl.media_ref = str(_ref)
-    except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
-        pass
     raw_log.raw(
         "dl",
         _concl,

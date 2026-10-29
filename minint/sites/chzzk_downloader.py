@@ -1,6 +1,3 @@
-
-from minint.foundation.errors import Boundary, guard
-
 ##### target_downloader/chzzk.py - 치지직 VOD/클립/라이브 다운로드
 """치지직 VOD/클립/라이브 직접 HTTP 스트림 다운로드."""
 import os
@@ -13,6 +10,7 @@ from minint.foundation.config import (
 )
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_event
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.speed_window import format_speed
 from minint.foundation.text_parser import _FILENAME_STEM_BUDGET, fit_filename_stem
 from minint.pipeline.target_downloader.error import _emit_error_log, _emit_skip_log
@@ -346,15 +344,14 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
             try:
                 # webm 일반은 mkv에 담는다. cfg는 워커 사설 deepcopy라
                 # 이 블록 안에서만 유효하다 (복원 보장).
-                if not _cfg.get("audio_only") and _cont == "webm":
-                    _cfg["container"] = "mkv"
-                import minint.pipeline.live_recorder_handler as _lr
+                with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:356"):
+                    if not _cfg.get("audio_only") and _cont == "webm":
+                        _cfg["container"] = "mkv"
+                    import minint.pipeline.live_recorder_handler as _lr
 
-                _remuxed = _lr.finalize_output_file(ctx, out_path)
-                if _remuxed:
-                    final_path = _remuxed
-            except Exception:  # noqa: BLE001, S110 — 후처리 실패 시 원본 유지
-                pass
+                    _remuxed = _lr.finalize_output_file(ctx, out_path)
+                    if _remuxed:
+                        final_path = _remuxed
             finally:
                 with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:362"):
                     if _saved_container is None:

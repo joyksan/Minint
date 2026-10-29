@@ -11,11 +11,14 @@ OS 종속 코드의 단일 격리 지점. 상위 비즈니스 로직은 이 모�
 - best-effort 부가 기능(알림음·작업표시줄 등)의 실패는 기능 상실일 뿐이므로
   삼키되 `_warn`으로 사유를 남긴다 — 무음 pass 금지 (S110/BLE001).
 """
+
 import asyncio
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+
+from minint.foundation.errors import Boundary, guard
 
 
 def _warn(scope: str, exc: BaseException) -> None:
@@ -29,13 +32,11 @@ def _warn(scope: str, exc: BaseException) -> None:
     원래 삼키려던 동작을 되살리면 안 되므로 모든 오류를 무시한다
     (이 함수 자체는 S110/BLE001 예외 — 마지막 방어선이므로 상위로 못 올린다).
     """
-    try:
+    with guard(Boundary.PROCESS, "os_platform._warn:32"):
         stream = sys.stderr
         if stream is None:
             return
         print(f"[platform] {scope}: {type(exc).__name__}", file=stream)
-    except Exception:  # noqa: BLE001, S110 — 진단 실패가 호출자 동작을 바꾸면 안 됨
-        pass
 
 
 def is_windows() -> bool:

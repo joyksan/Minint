@@ -1,7 +1,10 @@
+
 import json
 import os
 import shutil
 import sys
+
+from minint.foundation.errors import Boundary, guard
 
 
 def _repo_root():
@@ -188,15 +191,13 @@ def _xdg_user_dir(name: str) -> str | None:
     """`xdg-user-dir <NAME>` 실행 결과 (없으면 None)."""
     import subprocess
 
-    try:
+    with guard(Boundary.PERSISTENCE, "config._xdg_user_dir:191"):
         r = subprocess.run(
             ["xdg-user-dir", name], capture_output=True, text=True,
             timeout=3, check=False,
         )
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
-    except Exception:  # noqa: BLE001, S110 — 명령 없음/실패는 폴백으로 계속
-        pass
     return None
 
 

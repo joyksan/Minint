@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.errors import Boundary, guard
 
 # import 캐시 — 한 번 성공하면 다시 시도하지 않는다(성공 판정 재실행 방지).
 # 실패는 캐시하지 않는다: 재수급 직후 같은 프로세스에서 복구돼야 한다.
@@ -107,18 +108,14 @@ def bootstrap() -> str:
     if path in sys.path:
         sys.path.remove(path)
     sys.path.insert(0, path)
-    try:
+    with guard(Boundary.NETWORK, "inprocess.bootstrap:110"):
         plugins = os.path.abspath(ytdlp_plugins_dir())
         if os.path.isdir(plugins) and plugins not in sys.path:
             sys.path.insert(1, plugins)
-    except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
-        pass
-    try:
+    with guard(Boundary.NETWORK, "inprocess.bootstrap:116"):
         import importlib
 
         importlib.invalidate_caches()
-    except Exception:  # noqa: BLE001, S110 — 캐시 무효화 실패는 부트스트랩에 영향 없음
-        pass
     return path
 
 

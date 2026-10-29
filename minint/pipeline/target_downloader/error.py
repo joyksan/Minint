@@ -15,6 +15,7 @@ from minint.foundation.diagnostics.error_log_handler import (
     classify,
 )
 from minint.foundation.diagnostics.log_emitter_service import emit_event
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.site_detector import _dl_platform
 
 if TYPE_CHECKING:
@@ -83,20 +84,16 @@ def _emit_error_log(ctx, url: str, reason: str, failed_targets: list) -> None:
         _ev.error_code = analyzed.code.value
     except Exception:  # noqa: BLE001 — 발행 실패 시 지연 보고만
         return
-    try:
+    with guard(Boundary.PROCESS, "error._emit_error_log:86"):
         _ev.detail = str(reason or "")
-    except Exception:  # noqa: BLE001, S110 — detail 실패 무시
-        pass
     raw_log.raw("dl", _ev, to_tui=True, component_id=_slot, is_progress=False)
-    try:
+    with guard(Boundary.PROCESS, "error._emit_error_log:91"):
         _rep = getattr(ctx, "_reported_failed", None)
         if not isinstance(_rep, set):
             _rep = set()
             ctx._reported_failed = _rep
         if url:
             _rep.add(str(url))
-    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-        pass
 
 
 # 스킵 사유 → TUI 1줄 (원인 + 액션, 화살표·em-dash 금지).

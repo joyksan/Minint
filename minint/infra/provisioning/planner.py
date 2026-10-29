@@ -3,6 +3,7 @@
 ProvisioningManager에서 resolve 로직을 분리한 순수 플래너.
 미러 체인에서 최신 버전/URL/sha256 조회 → ProvisionPlan 리스트 생성.
 """
+
 import asyncio
 import json
 import sys
@@ -17,6 +18,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
     emit_error_standard,
 )
 from minint.foundation.diagnostics.raw_log_handler import log_f12_net
+from minint.foundation.errors import Boundary, guard
 from minint.infra.provisioning.manifest import ProvisionManifest
 from minint.infra.provisioning.resolver import (
     MIRROR_REGISTRY,
@@ -87,20 +89,16 @@ class Planner:
         "stable")이라 nightly 조회가 stable 캐시에 부딪혔다.
         """
         key = (name, channel)
-        try:
+        with guard(Boundary.PERSISTENCE, "planner._fetch_latest_memoized:90"):
             hit = _RESOLVE_MEMO.get(key)
             if hit is not None:
                 _at, _val = hit
                 if time.monotonic() - _at < _RESOLVE_MEMO_TTL:
                     return _val
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 fetch
-            pass
         val = await self._fetch_latest(spec, channel)
-        try:
+        with guard(Boundary.PERSISTENCE, "planner._fetch_latest_memoized:99"):
             if val and val[0] and val[1]:
                 _RESOLVE_MEMO[key] = (time.monotonic(), val)
-        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            pass
         return val
 
     def _emit(self, stage, status, scope, msg, is_status=False, is_error=False,

@@ -8,6 +8,7 @@ from enum import Enum
 
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_component
+from minint.foundation.errors import Boundary, guard
 from minint.infra.provisioning.verdict import State
 
 
@@ -114,7 +115,7 @@ class DependencyOrchestrator:
         기록된 해시가 있으면 변조/결손을, 없으면 조용히 넘어간다.
         어떤 경우에도 예외를 밖으로 내지 않는다 (복구를 막지 않는다).
         """
-        try:
+        with guard(Boundary.PROCESS, "orchestrator._log_content_verdict:117"):
             from pathlib import Path
 
             from minint.foundation.config import writable_base
@@ -147,8 +148,6 @@ class DependencyOrchestrator:
                     f"content intact for {component} — failure is elsewhere",
                     to_tui=False,
                 )
-        except Exception:  # noqa: BLE001, S110 — 대조 실패는 heal을 막지 않음
-            pass
 
     def complete_repair(self, success: bool) -> LifecycleState:
         """Close an in-flight repair without starting a second one."""

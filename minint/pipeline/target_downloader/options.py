@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### target_downloader/options.py - yt-dlp 옵션 빌더
 """yt-dlp 다운로드 옵션 생성 — 포맷 선택/병합/쿠키/PO 토큰 주입."""
 import functools
@@ -127,10 +130,8 @@ def _download_subdir(ctx) -> str:
         cache = {}
     if key not in cache:
         cache[key] = subdir
-        try:
+        with guard(Boundary.UI_SLOT, "options._download_subdir:130"):
             ctx.folder_cache = cache
-        except Exception:  # noqa: BLE001, S110 — 캐시 저장 실패 무시
-            pass
     return cache[key]
 
 

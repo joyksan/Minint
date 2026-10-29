@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any
 
+from minint.foundation.errors import Boundary, guard
+
 
 class ContentKind(Enum):
     """콘텐츠 종류 — 사이트축 분리 (M1). LIVE + site 필드로 판별한다."""
@@ -153,7 +155,7 @@ class ItemClassifier:
         low = str(url or "").lower()
         # [표준 정규화] 추적값(pp/si 등)은 의도가 아니다 — 기능값만 본다.
         if "youtube.com" in low or "youtu.be" in low:
-            try:
+            with guard(Boundary.UI_SLOT, "classifier_service.classify_target_kind:156"):
                 from minint.core.url_normalizer import (
                     has_url_param,
                     is_radio_mix,
@@ -177,8 +179,6 @@ class ItemClassifier:
                     return "Playlist"
                 if _v:
                     return "video"
-            except Exception:  # noqa: BLE001, S110 — 판별 실패 시 하위 분기
-                pass
         if "playlist?list=" in low:
             return "Playlist"
         if ("youtube.com" in low or "youtu.be" in low) and re.search(r"[?&]list=[^&]", low):

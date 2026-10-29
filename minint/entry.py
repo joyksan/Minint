@@ -62,11 +62,9 @@ def _maybe_start_pilot(win) -> bool:
     """
     if os.environ.get("MININT_ENABLE_PILOT") != "1":
         return False
-    try:
+    with guard(Boundary.PROCESS, "entry._maybe_start_pilot:65"):
         if config.is_frozen():
             return False
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 env 게이트만
-        pass
     try:
         from app_pilot_hook import QtPilotHook
         win._pilot_hook = QtPilotHook(win)
