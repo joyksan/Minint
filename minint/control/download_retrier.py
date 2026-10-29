@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from minint.core.task_model import TaskState
+from minint.foundation.errors import Boundary, guard
 
 
 class DownloadRetrier:
@@ -78,7 +79,7 @@ class DownloadRetrier:
         tm = getattr(win, "task_manager", None)
         if tm is None:
             return
-        try:
+        with guard(Boundary.NETWORK, "download_retrier._cancel_retry_waits:81"):
             for b in list(tm._batches.values()):
                 if batch_id is not None and b.batch_id != batch_id:
                     continue
@@ -88,13 +89,11 @@ class DownloadRetrier:
 
                     emit_card("refresh", batch_id=b.batch_id,
                               pick_open=pick_open_of(win, "batch", b.batch_id))
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         if batch_id is not None:
             return
         from minint.control.card_events import emit_card, pick_open_of
 
-        try:
+        with guard(Boundary.NETWORK, "download_retrier._cancel_retry_waits:97"):
             for t in tm.list_tasks() or []:
                 try:
                     if float(getattr(t, "retry_wait_until", 0.0) or 0.0) <= 0:
@@ -104,13 +103,11 @@ class DownloadRetrier:
                               pick_open=pick_open_of(win, "task", t.task_id))
                 except Exception:  # noqa: BLE001 — 항목 실패 무시
                     continue
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
     def _ensure_retry_ticker(self) -> None:
         """1초 카운트다운 티커 — 대기자 있을 때만 돈다 (win 소유)."""
         win = self._coord.win
-        try:
+        with guard(Boundary.NETWORK, "download_retrier._ensure_retry_ticker:113"):
             from PySide6.QtCore import QTimer
 
             ticker = getattr(win, "_retry_ticker", None)
@@ -121,8 +118,6 @@ class DownloadRetrier:
                 win._retry_ticker = ticker
             if not ticker.isActive():
                 ticker.start()
-        except Exception:  # noqa: BLE001, S110 — 티커 실패 시 대기만 (발화는 다음 기회에)
-            pass
 
     def _schedule_retry_waits(self, closed_tasks: list) -> set:
         """재시도 가능 실패를 배치별 대기열에 올린다 — 대기 배치 ID 집합 반환."""
@@ -169,10 +164,8 @@ class DownloadRetrier:
                               pick_open=pick_open_of(win, "task", t.task_id))
                 except Exception:  # noqa: BLE001 — 항목 실패 무시
                     continue
-            try:
+            with guard(Boundary.NETWORK, "download_retrier._schedule_retry_waits:172"):
                 self._ensure_retry_ticker()
-            except Exception:  # noqa: BLE001, S110 — 티커 실패 무시
-                pass
         if not per_batch:
             return scheduled
         from minint.control.card_events import emit_card, pick_open_of
@@ -202,12 +195,10 @@ class DownloadRetrier:
         except Exception:  # noqa: BLE001 — 조회 실패 시 배치만
             waiting_singles = []
         if not waiting and not waiting_singles:
-            try:
+            with guard(Boundary.NETWORK, "download_retrier._retry_tick:205"):
                 ticker = getattr(win, "_retry_ticker", None)
                 if ticker is not None and ticker.isActive():
                     ticker.stop()
-            except Exception:  # noqa: BLE001, S110 — 정지 실패 무시
-                pass
             return
         from minint.control.card_events import emit_card, pick_open_of
 
@@ -243,24 +234,20 @@ class DownloadRetrier:
         tm = getattr(win, "task_manager", None)
         if tm is None:
             return
-        try:
+        with guard(Boundary.NETWORK, "download_retrier._fire_single_retry:246"):
             t = tm.get_task(task_id)
             if t is None or not t.url:
                 return
             # 보류 소비를 먼저 — _start_download 진입 시 전체 취소가
             # 막 발사된 대기를 쓸어내린다 ("수동 시작 우선"과 동일).
             t.retry_wait_until = 0.0
-            try:
+            with guard(Boundary.NETWORK, "download_retrier._fire_single_retry:253"):
                 t.retry_pass = int(getattr(t, "retry_pass", 0) or 0) + 1
-            except Exception:  # noqa: BLE001, S110 — 계수 실패 무시
-                pass
             self._coord._start_download(
                 [t.url],
                 getattr(t, "selected_v_id", None) or "auto",
                 getattr(t, "selected_a_id", None) or "auto",
             )
-        except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
-            pass
 
     def _fire_retry(self, batch_id: str) -> None:
         """대기 만료 — 실패 멤버만 다시 기동한다 (입양으로 같은 카드)."""
@@ -268,7 +255,7 @@ class DownloadRetrier:
         tm = getattr(win, "task_manager", None)
         if tm is None:
             return
-        try:
+        with guard(Boundary.NETWORK, "download_retrier._fire_retry:271"):
             b = tm.get_batch(batch_id)
             if b is None:
                 return
@@ -283,10 +270,8 @@ class DownloadRetrier:
                 emit_card("refresh", batch_id=batch_id,
                           pick_open=pick_open_of(win, "batch", batch_id))
                 return
-            try:
+            with guard(Boundary.NETWORK, "download_retrier._fire_retry:286"):
                 b.retry_pass = int(getattr(b, "retry_pass", 0) or 0) + 1
-            except Exception:  # noqa: BLE001, S110 — 계수 실패 무시
-                pass
             self._coord._start_download(
                 list(failed),
                 getattr(b, "v_id", None) or "auto",
@@ -297,5 +282,3 @@ class DownloadRetrier:
 
             if tm.get_batch(batch_id) is not None:
                 emit_card("seed", batch_id=batch_id)
-        except Exception:  # noqa: BLE001, S110 — 발화 실패 무시
-            pass
