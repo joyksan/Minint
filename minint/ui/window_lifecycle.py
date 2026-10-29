@@ -32,6 +32,19 @@ except ImportError:
     winsound = None
 
 
+def _warn_worker_not_stopped(name: str, timeout: str, suffix: str) -> None:
+    raw_log.raw(
+        "shutdown",
+        LogEvent(
+            stage="SYS",
+            status="WARN",
+            msg=f"shutdown: {name} not stopped ({timeout}) — {suffix}",
+            is_error=False,
+        ),
+        to_tui=False,
+    )
+
+
 class MainWindowLifecycleMixin:
     def save_cfg(self):
         config.save_config(self.cfg)
@@ -204,15 +217,8 @@ class MainWindowLifecycleMixin:
             self._close_task_log()
             self.ctrl.shutdown(1000)
             if self.ctrl.worker_dl is not None and self.ctrl.worker_dl.isRunning():
-                raw_log.raw(
-                    "shutdown",
-                    LogEvent(
-                        stage="SYS", status="WARN",
-                        msg="shutdown: download worker not stopped (1s) — cancelling then exiting",
-                        is_error=False,
-                    ),
-                    to_tui=False,
-                )
+                _warn_worker_not_stopped(
+                    "download worker", "1s", "cancelling then exiting")
             # POTManager가 서버/워커 정리 담당
             self._pot_manager.cancel()
 
@@ -226,16 +232,8 @@ class MainWindowLifecycleMixin:
                 if w is not None and w.isRunning():
                     w.wait(1500)
                     if w.isRunning():
-                        raw_log.raw(
-                            "shutdown",
-                            LogEvent(
-                                stage="SYS",
-                                status="WARN",
-                                msg=f"shutdown: startup worker ({name}) not stopped (1.5s) — forcing exit",
-                                is_error=False,
-                            ),
-                            to_tui=False,
-                        )
+                        _warn_worker_not_stopped(
+                            f"startup worker ({name})", "1.5s", "forcing exit")
 
             # 다운로드 워커의 라이브 녹화 프로세스 정리
             if hasattr(self.ctrl, "worker_dl") and self.ctrl.worker_dl is not None:

@@ -476,20 +476,7 @@ class EntryFlowMixin:
             tm = getattr(self.win, "task_manager", None)
             if tm is None:
                 return
-            _target = None
-            try:
-                _link = getattr(self.win, "_entry_batch_id", None)
-                if _link is not None:
-                    _target = tm.get_batch(_link)
-            except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
-                _target = None
-            if _target is None:
-                _curl = getattr(self.win, "base_anim_url", "") or ""
-                for _b in list(tm._batches.values()):
-                    _src = getattr(_b, "source_url", "") or ""
-                    if _src and _curl and same_target(_src, _curl):
-                        _target = _b
-                        break
+            _target = self._entry_target_batch()
             if _target is None:
                 return
             _target.selected = list(durls)
@@ -593,22 +580,7 @@ class EntryFlowMixin:
                 from minint.ui.task_card_console import refresh_batch_card
 
                 _sel_urls = [str(u or "") for u in (durls or []) if u]
-                _target = None
-                try:
-                    _link = getattr(self.win, "_entry_batch_id", None)
-                    if _link is not None:
-                        _target = self.win.task_manager.get_batch(_link)
-                except Exception:  # noqa: BLE001 — 연결 조회 실패 무시
-                    _target = None
-                if _target is None:
-                    _curl = getattr(self.win, "base_anim_url", "") or ""
-                    for _b in list(self.win.task_manager._batches.values()):
-                        _src = getattr(_b, "source_url", "") or ""
-                        if not _src or not _curl:
-                            continue
-                        if same_target(_src, _curl):
-                            _target = _b
-                            break
+                _target = self._entry_target_batch()
                 if _target is not None:
                     with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:656"):
                         _target.selected = list(_sel_urls)

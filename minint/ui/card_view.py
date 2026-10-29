@@ -6,6 +6,61 @@ from minint.foundation.errors import Boundary, guard
 from minint.ui.enrich_controller import _stale_enrich_rows
 
 
+def _pick_open(win, kind: str, ident: str) -> bool:
+    ctrl = getattr(win, "_pick_ctrl", None)
+    name = "_batch_pick_open" if kind == "batch" else "_task_pick_open"
+    fn = getattr(ctrl, name, None)
+    if not callable(fn):
+        return False
+    try:
+        return bool(fn(ident))
+    except Exception:  # noqa: BLE001 — 조회 실패 시 닫힘 취급
+        return False
+
+
+def _resolve_card_target(win, cid: str):
+    from minint.ui.task_card_console import (
+        batch_id_from_slot,
+        task_id_from_slot,
+    )
+
+    tm = getattr(win, "task_manager", None)
+    if tm is None:
+        return None, None
+    bid = batch_id_from_slot(cid)
+    if bid is not None:
+        return tm.get_batch(bid), None
+    tid = task_id_from_slot(cid)
+    return (None, tm.get_task(tid)) if tid is not None else (None, None)
+
+
+def _refresh_card_component(win, cid: str, *, hover_index=None) -> bool:
+    from minint.ui.task_card_console import (
+        refresh_batch_card,
+        refresh_task_card,
+    )
+
+    batch, task = _resolve_card_target(win, cid)
+    if batch is not None:
+        refresh_batch_card(
+            win.console,
+            batch,
+            win.task_manager.batch_members(batch.batch_id),
+            hover_index=hover_index,
+            pick_open=_pick_open(win, "batch", batch.batch_id),
+        )
+        return True
+    if task is None:
+        return False
+    refresh_task_card(
+        win.console,
+        task,
+        hover_index=hover_index,
+        pick_open=_pick_open(win, "task", task.task_id),
+    )
+    return True
+
+
 class MainWindowCardsMixin:
     def _on_task_card_click(self, pos) -> bool:
         """카드 버튼 클릭 판정 — 모델 zone 판정 (Y-2c4)."""
@@ -16,10 +71,6 @@ class MainWindowCardsMixin:
         try:
             from minint.ui.row_interact import hit_action_at, paint_metrics
             from minint.ui.task_card_batch import batch_noop, batch_visual_state
-            from minint.ui.task_card_console import (
-                batch_id_from_slot,
-                task_id_from_slot,
-            )
             from minint.ui.task_card_text import noop_actions
 
             view = self.console.view
@@ -29,34 +80,25 @@ class MainWindowCardsMixin:
             cid = getattr(row, "component_id", None)
             if not cid or not str(cid).startswith("card_"):
                 return False
-            if not hasattr(self, "task_manager"):
-                return False
             action = hit_action_at(row, float(pos.x()), paint_metrics(view))
             if action is None:
                 return False
-            bid = batch_id_from_slot(cid)
-            if bid is not None:
-                batch = self.task_manager.get_batch(bid)
-                if batch is None:
-                    return False
-                members = self.task_manager.batch_members(bid)
+            batch, task = _resolve_card_target(self, cid)
+            if batch is not None:
+                members = self.task_manager.batch_members(batch.batch_id)
                 bstate = batch_visual_state(members)
                 has_failed = any(
                     t.state == TaskState.FAILED for t in members
                 )
                 if action in batch_noop(bstate, has_failed):
                     return True
-                self._on_batch_action(action, bid)
+                self._on_batch_action(action, batch.batch_id)
                 return True
-            tid = task_id_from_slot(cid)
-            if tid is None:
-                return False
-            task = self.task_manager.get_task(tid)
             if task is None:
                 return False
             if action in noop_actions(task.state):
                 return True
-            self._on_card_action_requested(action, tid)
+            self._on_card_action_requested(action, task.task_id)
             return True
         except Exception:  # noqa: BLE001 — 클릭 판정 실패는 무반응
             return False
@@ -73,54 +115,12 @@ class MainWindowCardsMixin:
             return
         cid, _index = key
         with guard(Boundary.UI_SLOT, "card_view._clear_task_hover:78"):
-            from minint.ui.task_card_console import (
-                batch_id_from_slot,
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
-
-            if not hasattr(self, "task_manager"):
-                return
-            _pick_ctrl = getattr(self, "_pick_ctrl", None)
-            bid = batch_id_from_slot(cid)
-            if bid is not None:
-                batch = self.task_manager.get_batch(bid)
-                if batch is None:
-                    return
-                refresh_batch_card(
-                    self.console, batch, self.task_manager.batch_members(bid),
-                    pick_open=(
-                        _pick_ctrl._batch_pick_open(bid)
-                        if _pick_ctrl is not None
-                        and callable(getattr(_pick_ctrl, "_batch_pick_open", None))
-                        else False),
-                )
-                return
-            tid = task_id_from_slot(cid)
-            if tid is None:
-                return
-            task = self.task_manager.get_task(tid)
-            if task is None:
-                return
-            refresh_task_card(
-                self.console, task,
-                pick_open=(_pick_ctrl._task_pick_open(tid)
-                           if _pick_ctrl is not None
-                           and callable(getattr(_pick_ctrl, "_task_pick_open", None))
-                           else False),
-            )
+            _refresh_card_component(self, cid)
 
     def _on_task_hover(self, pos) -> bool:
         """카드 버튼 호버 — 하이라이트만 (U-4b 툴팁 폐지). 구역 안이면 True."""
         try:
             from minint.ui.row_interact import hit_zone_at, paint_metrics
-            from minint.ui.task_card_console import (
-                batch_id_from_slot,
-                refresh_batch_card,
-                refresh_task_card,
-                task_id_from_slot,
-            )
 
             view = self.console.view
             _idx, row = view._row_at(pos)
@@ -141,32 +141,7 @@ class MainWindowCardsMixin:
                 return False
             cid, index, _action = hit
             self._hover_key = key
-            _pick_ctrl = getattr(self, "_pick_ctrl", None)
-            bid = batch_id_from_slot(cid)
-            if bid is not None:
-                batch = self.task_manager.get_batch(bid)
-                if batch is not None:
-                    refresh_batch_card(
-                        self.console, batch,
-                        self.task_manager.batch_members(bid),
-                        hover_index=index,
-                        pick_open=(
-                            _pick_ctrl._batch_pick_open(bid)
-                            if _pick_ctrl is not None
-                            and callable(getattr(_pick_ctrl, "_batch_pick_open", None))
-                            else False),
-                    )
-            else:
-                task = self.task_manager.get_task(task_id_from_slot(cid))
-                if task is not None:
-                    _to = (_pick_ctrl._task_pick_open(task.task_id)
-                           if _pick_ctrl is not None
-                           and callable(getattr(_pick_ctrl, "_task_pick_open", None))
-                           else False)
-                    refresh_task_card(
-                        self.console, task, hover_index=index,
-                        pick_open=_to,
-                    )
+            _refresh_card_component(self, cid, hover_index=index)
             # [U-4b] 카드 툴팁 폐지 — S-4 라벨이 자명하다. hover 하이라이트만 유지.
             return True
         except Exception:  # noqa: BLE001 — 호버 판정 실패는 무반응
