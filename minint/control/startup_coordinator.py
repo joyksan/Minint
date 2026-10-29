@@ -11,6 +11,7 @@ from minint.control.pot_coordinator import POTCoordinator
 from minint.control.state import Freshness, ProvisioningState
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_error_standard
+from minint.foundation.errors import Boundary, guard
 
 # [v4.0.0 Phase 2] 기동 타이머 상수 — MainWindow에서 이관.
 # 500ms: MainWindow.__init__ 중에는 Qt 이벤트 루프가 돌지 않으므로 deps 검사를
@@ -328,10 +329,8 @@ class StartupCoordinator(QObject):
             (_bus_mod.DepsMissing, self.on_bus_missing),
             (_bus_mod.PotStatus, self.on_bus_pot_status),
         ):
-            try:
+            with guard(Boundary.PROCESS, "startup_coordinator.unsubscribe_bus:331"):
                 b.off(_et, _h)
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
 
     # ── 워커 팩토리 (A-8: ui→workers/infra import를 여기로) ──
     def start_update_check(self, win):
@@ -509,12 +508,10 @@ class StartupCoordinator(QObject):
             win._deps_failed = []
             # [정책] FAIL은 잔류 (재시도로 해결 불가 — 증거).
             # ok된 중간줄(restoring)만 소비하고 ready만 남긴다.
-            try:
+            with guard(Boundary.PROCESS, "startup_coordinator.on_upgrade_done:512"):
                 console = getattr(win, "console", None)
                 if console is not None:
                     console.remove_component("deps-restoring")
-            except Exception:  # noqa: BLE001, S110 — 소비 실패 무시
-                pass
         # [T-C15] 수급 배치 종료 — HUD 제거가 먼저다. 완료 후에도 바가 남아
         # 있으면 "아직 받는 중"으로 읽히고, READY보다 앞서 사라져야 한다.
         # 스탬프는 남는다(결과의 기록).
@@ -581,7 +578,7 @@ class StartupCoordinator(QObject):
         # 진실은 카드 단일 (상태줄 은퇴). 성공이면 probing→ready로 뒤집고,
         # 실패면 대기 표시를 내린다. 시드 안 된 카드는 가드가 건너뛴다.
         # (pot_wait 기준 — gated는 판정 보관이라 건드리지 않는다.)
-        try:
+        with guard(Boundary.PROCESS, "startup_coordinator.on_pot_finished:584"):
             tm = getattr(win, "task_manager", None)
             con = getattr(win, "console", None)
             tasks = tm.list_tasks() if tm is not None and hasattr(tm, "list_tasks") else []
@@ -597,8 +594,6 @@ class StartupCoordinator(QObject):
                             refresh(t)
                         except Exception:  # noqa: BLE001 — 개별 갱신 실패 무시
                             continue
-        except Exception:  # noqa: BLE001, S110 — 구독 실패가 종료 처리를 막지 않음
-            pass
         # [Followup-6] 봇 체크 재시도가 대기 중이면 POT 준비와 함께 재분석한다.
         if ok and win._ensure_gate_state().pot_retry.pending:
             win._run_pending_retry()
@@ -611,7 +606,7 @@ class StartupCoordinator(QObject):
         if getattr(getattr(win, "ctrl", None), "running", False):
             # [이중 기동 차단 — 실측] 대기 중 수동 시작이면 보류분은 폐기한다.
             # 현재 다운로드가 우선이고, 옛 타겟 발화는 좀비 워커를 낳는다.
-            try:
+            with guard(Boundary.PROCESS, "startup_coordinator.on_pot_finished:614"):
                 from minint.foundation.diagnostics.log_event import LogEvent
 
                 raw_log.raw(
@@ -620,8 +615,6 @@ class StartupCoordinator(QObject):
                              msg="stale queued download dropped — manual start wins"),
                     to_tui=False,
                 )
-            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                pass
             return
         targets, v_id, a_id = pending
         win._start_download(targets, v_id, a_id)
@@ -733,12 +726,10 @@ class StartupCoordinator(QObject):
             self._emit("SYS", "READY", msg)
             # [D-ORPHAN] 폴백 경로도 버스로 알린다 — View가 Qt 직결 없이
             # StartupUnlocked만 구독한다 (READY 경로 :421과 동일).
-            try:
+            with guard(Boundary.PROCESS, "startup_coordinator.report_ready:736"):
                 from minint.core import event_bus as _bus_mod
 
                 _bus_mod.emit(_bus_mod.StartupUnlocked())
-            except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
-                pass
 
     # ── POTManager 시그널 핸들러 ──────────────────────────────
 
@@ -826,12 +817,10 @@ class StartupCoordinator(QObject):
                     log_f12_net(f"env ready  ({self._env_summary})", tag="startup")
                 # [v4.0.0 Phase 1] READY 발산을 버스로도 알린다. View는 Qt Signal
                 # 직결 없이 버스를 구독한다 — 중앙 라우터 제거의 마지막 고리다.
-                try:
+                with guard(Boundary.PROCESS, "startup_coordinator._try_emit_ready:829"):
                     from minint.core import event_bus as _bus_mod
 
                     _bus_mod.emit(_bus_mod.StartupUnlocked())
-                except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 READY를 막지 않음
-                    pass
 
     # ── 테스트 호환 프로퍼티 ──────────────────────────────────
 
