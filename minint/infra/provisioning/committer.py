@@ -2,10 +2,10 @@
 
 Executor가 완료한 결과를 받아 manifest 업데이트, yt-dlp 패키지 오버레이 리로드, PATH 추가 수행.
 """
-
 import os
 import shutil
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from minint.foundation import config
@@ -74,13 +74,11 @@ def purge_legacy_trash(base_dir: Path, bgutil_reprovisioned: bool = False) -> li
             continue  # 잠금·권한 — 다음 기회에 재시도
     if bgutil_reprovisioned:
         old = base / _LEGACY_BGUTIL_DIRNAME
-        try:
+        with suppress(OSError):
             if old.is_dir():
                 shutil.rmtree(old, ignore_errors=True)
                 if not old.exists():
                     removed.append(_LEGACY_BGUTIL_DIRNAME)
-        except OSError:
-            pass
     return removed
 
 
@@ -222,11 +220,9 @@ class Committer:
                 elif comp_path.is_file():
                     comp_path.unlink(missing_ok=True)
             # 빈 껍데기만 남으면 치운다 — "이 세션이 아무것도 안 남겼다"
-            try:
+            with suppress(OSError):
                 if downloads_dir.is_dir() and not any(downloads_dir.iterdir()):
                     downloads_dir.rmdir()
-            except OSError:
-                pass  # 비어 있지 않거나 동시 생성됨 — 남겨둔다
 
     def _refresh_overlay(self):
         """수급 직후 **자기 경로를** sys.path 선두에 다시 올린다.

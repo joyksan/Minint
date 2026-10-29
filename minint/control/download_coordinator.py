@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+from contextlib import suppress
 from typing import Any
 
 from minint.control.controller import MediaController
@@ -607,10 +608,8 @@ class DownloadCoordinator:
         # 후속 패스가 예약됐으면 알림·폴더는 최종회에서만.
         if success_count > 0 and not _waiting:
             if win.cfg.get("play_sound") and winsound:
-                try:
+                with suppress(OSError):
                     winsound.MessageBeep(winsound.MB_ICONASTERISK)
-                except OSError:
-                    pass
             if win.cfg.get("auto_open_folder"):
                 _open_windows_explorer(win.cfg["download_path"])
 

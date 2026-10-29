@@ -6,6 +6,7 @@
 import glob
 import os
 import shutil
+from contextlib import suppress
 
 from minint.foundation import config
 from minint.foundation.errors import Boundary, guard
@@ -23,72 +24,54 @@ def cleanup_provisioning_artifacts():
     ffmpeg_dir = os.path.join(base, "ffmpeg")
     if os.path.isdir(ffmpeg_dir):
         for part_file in glob.glob(os.path.join(ffmpeg_dir, "*.part")):
-            try:
+            with suppress(OSError):
                 os.remove(part_file)
-            except OSError:
-                pass
 
     # 2. node 아카이브 정리 (node_portable.zip/tar.gz)
     for archive in glob.glob(os.path.join(base, "node_portable.*")):
-        try:
+        with suppress(OSError):
             if os.path.isfile(archive):
                 os.remove(archive)
             elif os.path.isdir(archive):
                 shutil.rmtree(archive, ignore_errors=True)
-        except OSError:
-            pass
 
     # 3. pot prewarm 락 파일 정리
     pot_dir = os.path.join(base, "pot")
     if os.path.isdir(pot_dir):
         lock_file = os.path.join(pot_dir, ".prewarm.lock")
         if os.path.isfile(lock_file):
-            try:
+            with suppress(OSError):
                 os.remove(lock_file)
-            except OSError:
-                pass
 
     # 4. ffmpeg 루트의 .part 파일 정리 (Homebrew bottle 다운로드 등)
     comp_root = os.path.join(base, "ffmpeg")
     if os.path.isdir(comp_root):
         for part_file in glob.glob(os.path.join(comp_root, "*.part")):
-            try:
+            with suppress(OSError):
                 os.remove(part_file)
-            except OSError:
-                pass
         # ffmpeg 아카이브 정리
         for archive in glob.glob(os.path.join(comp_root, "ffmpeg*.tar.xz")):
-            try:
+            with suppress(OSError):
                 os.remove(archive)
-            except OSError:
-                pass
         for archive in glob.glob(os.path.join(comp_root, "ffmpeg*.zip")):
-            try:
+            with suppress(OSError):
                 os.remove(archive)
-            except OSError:
-                pass
 
     # 5. 임의의 .part 파일 정리 (전역)
     for part_file in glob.glob(os.path.join(base, "*.part")):
-        try:
+        with suppress(OSError):
             os.remove(part_file)
-        except OSError:
-            pass
 
     # 6. cz_* 임시 디렉터리 정리 (base 및 base 하위 디렉터리)
     for cz_dir in glob.glob(os.path.join(base, "cz_*")):
-        try:
+        with suppress(OSError):
             if os.path.isdir(cz_dir):
                 shutil.rmtree(cz_dir, ignore_errors=True)
-        except OSError:
-            pass
     for cz_dir in glob.glob(os.path.join(base, "*", "cz_*")):
-        try:
+        with suppress(OSError):
             if os.path.isdir(cz_dir):
                 shutil.rmtree(cz_dir, ignore_errors=True)
                 purged_count += 1
-        except OSError:
-            pass
 
     if purged_count > 0:
         # [v4.0.0 Zero Redundancy] 임시 파일 정리는 백그라운드 작업이므로 TUI 배제, F12/파일에만 기록
@@ -135,8 +118,6 @@ def cleanup_download_tmps(download_dir, in_flight=None):
       부분 삭제 정책(chzzk.py)과 동형. None이면 스킵.
     정리 실패는 무시한다 (종료를 막지 않음).
     """
-    from contextlib import suppress
-
     try:
         from minint.foundation.file_utils import cleanup_temp_files
     except ImportError:  # 헬퍼 없으면 종료만은 진행
@@ -153,7 +134,7 @@ def cleanup_download_tmps(download_dir, in_flight=None):
                     with suppress(OSError):
                         cleanup_temp_files(_part)
     if in_flight:
-        try:
+        with suppress(OSError):
             if os.path.isfile(in_flight):
                 # 패턴 밖 직접쓰기(chzzk)까지 — 완성·CLOSE분은 호출자가 가린다.
                 with suppress(OSError):
@@ -161,5 +142,3 @@ def cleanup_download_tmps(download_dir, in_flight=None):
                 if cleanup_temp_files is not None:
                     with suppress(OSError):
                         cleanup_temp_files(in_flight)
-        except OSError:
-            pass

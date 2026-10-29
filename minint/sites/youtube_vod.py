@@ -1,3 +1,4 @@
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -190,7 +191,7 @@ def _scan_parts(folder: str, vid: str) -> list:
     완품이 있으면 조각은 무시한다 (스킵 우선).
     """
     out = []
-    try:
+    with suppress(OSError):
         for name in os.listdir(folder):
             try:
                 if f"[{vid}]" not in name:
@@ -201,15 +202,13 @@ def _scan_parts(folder: str, vid: str) -> list:
                     out.append(os.path.join(folder, name))
             except OSError:  # 항목 실패 무시
                 continue
-    except OSError:  # 폴더 실패 시 빈값
-        pass
     return out
 
 
 def _scan_finals(folder: str, vid: str, ext: str) -> list:
     """폴더에서 완품 후보 — `[id].ext` 꼬리 + 0바이트 제외 (조각 제외)."""
     out = []
-    try:
+    with suppress(OSError):
         tail = f"[{vid}].{ext}"
         for name in os.listdir(folder):
             try:
@@ -220,8 +219,6 @@ def _scan_finals(folder: str, vid: str, ext: str) -> list:
                     out.append(path)
             except OSError:  # 항목 실패 무시
                 continue
-    except OSError:  # 폴더 실패 시 빈값
-        pass
     return out
 
 

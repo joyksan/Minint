@@ -22,6 +22,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import tempfile
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -142,16 +143,12 @@ def _secure_destination(dest: str) -> str:
     """dir 0700 + 파일 0600 보장 — umask 무관 (S-4)."""
     _dir = os.path.dirname(dest) or "."
     os.makedirs(_dir, mode=0o700, exist_ok=True)
-    try:
+    with suppress(OSError):
         os.chmod(_dir, 0o700)
-    except OSError:  # 권한 실패 시 진행(소유 dir)
-        pass
-    try:
+    with suppress(OSError):
         _fd = os.open(dest, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
         os.close(_fd)
         os.chmod(dest, 0o600)
-    except OSError:  # 생성 실패 시 jar.save에 위임
-        pass
     return dest
 
 

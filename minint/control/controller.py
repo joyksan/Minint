@@ -2,6 +2,7 @@
 import os
 import threading
 import urllib.parse
+from contextlib import suppress
 
 from PySide6.QtCore import QObject, Signal
 
@@ -429,10 +430,8 @@ class MediaController(QObject):
                     for _p in _procs:
                         if _p is None:
                             continue
-                        try:
+                        with suppress(OSError):
                             kill_tree(_p)
-                        except OSError:
-                            pass
                     with guard(Boundary.UI_SLOT, "controller.spawn_worker:463"):
                         old._live_proc = None
         self._dl_gen = int(getattr(self, "_dl_gen", 0) or 0) + 1

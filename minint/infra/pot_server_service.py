@@ -4,7 +4,6 @@
 - 불필요한 줄 복제 및 build complete 중복 발행 원천 차단 (첫 실행 총 5개 바 유지)
 - pot_provider_service 요구 심볼 18종 100% 호환 제공
 """
-
 import json
 import os
 import shutil
@@ -15,6 +14,7 @@ import threading
 import time
 import urllib.request
 from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -141,22 +141,18 @@ def server_installed_ver() -> str | None:
         os.path.join(server_home(), ".version"),
         os.path.join(server_home(), "server", ".version"),
     ):
-        try:
+        with suppress(OSError):
             if os.path.isfile(cand):
                 with open(cand, encoding="utf-8") as f:
                     v = f.read().strip()
                     if v:
                         return v
-        except OSError:
-            pass
 
     pkg_json = os.path.join(server_home(), "server", "package.json")
     if os.path.isfile(pkg_json):
-        try:
+        with suppress((OSError, json.JSONDecodeError)):
             with open(pkg_json, encoding="utf-8") as f:
                 return json.load(f).get("version")
-        except (OSError, json.JSONDecodeError):
-            pass
     return None
 
 
@@ -224,10 +220,8 @@ def assign_to_job_object(proc) -> None:
 def _kill(proc: subprocess.Popen | None) -> None:
     """단일 프로세스 침묵 종료."""
     if proc is not None:
-        try:
+        with suppress(OSError):
             proc.kill()
-        except OSError:
-            pass
 
 
 def kill_tree(proc: subprocess.Popen | None) -> None:
@@ -266,7 +260,7 @@ def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
     """포트 점유 프로세스 강제 종료 — 자사 확인 후만 (S-7)."""
     killed = False
     skipped = False
-    try:
+    with suppress((OSError, subprocess.SubprocessError)):
         if is_windows():
             out = subprocess.check_output(
                 ["netstat", "-ano"], text=True, stderr=subprocess.DEVNULL,
@@ -317,8 +311,6 @@ def kill_process_on_port(port: int = DEFAULT_PORT, log_func=None) -> bool:
                     continue
                 os.kill(int(pid_str), 9)
                 killed = True
-    except (OSError, subprocess.SubprocessError):
-        pass
     if killed and log_func:
         log_func(f"[pot] terminated zombie process holding port {port}")
     if skipped and log_func:
@@ -461,10 +453,8 @@ def acquire_prewarm_lock(timeout: float = 0, log_func=None) -> socket.socket | N
 
 def release_prewarm_lock(sock: socket.socket | None, log_func=None) -> None:
     if sock is not None:
-        try:
+        with suppress(OSError):
             sock.close()
-        except OSError:
-            pass
         if log_func:
             log_func("[prewarm-lock] released")
 

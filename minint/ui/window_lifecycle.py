@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import platform
+from contextlib import suppress
 
 from PySide6.QtCore import (
     Qt,
@@ -242,11 +243,9 @@ class MainWindowLifecycleMixin:
 
             # 다운로드 워커의 라이브 녹화 프로세스 정리
             if hasattr(self.ctrl, "worker_dl") and self.ctrl.worker_dl is not None:
-                try:
+                with suppress(OSError):
                     if hasattr(self.ctrl.worker_dl, "kill_live_process"):
                         self.ctrl.worker_dl.kill_live_process()
-                except OSError:
-                    pass
 
             # 프로비저닝 아티팩트 정리 (종료 시)
             import minint.infra.cleaner as _cleanup

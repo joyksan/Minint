@@ -1,3 +1,4 @@
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -283,10 +284,8 @@ def _atomic_install(binaries, dest_dir):
         installed = True
     finally:
         if not installed and backup.exists():
-            try:
+            with suppress(OSError):
                 os.replace(str(backup), str(bin_dir))
-            except OSError:
-                pass
     _rmtree(str(backup))
     return bin_dir
 _FFMPEG_BREW_API = "https://formulae.brew.sh/api/formula/ffmpeg.json"

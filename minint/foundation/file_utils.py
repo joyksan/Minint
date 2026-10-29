@@ -8,6 +8,7 @@ from __future__ import annotations
 import glob
 import os
 import re
+from contextlib import suppress
 
 
 def cleanup_temp_files(filepath):
@@ -19,7 +20,7 @@ def cleanup_temp_files(filepath):
     """
     if not filepath:
         return
-    try:
+    with suppress(OSError):
         dir_name = os.path.dirname(filepath)
         file_name = os.path.basename(filepath)
 
@@ -63,9 +64,5 @@ def cleanup_temp_files(filepath):
                     or re.search(r"\.f\d+\.(mp4|webm|mkv|m4a|opus|m4v|mov|flv|ts)$",
                                  base, re.IGNORECASE)
                     ) and os.path.exists(target):
-                try:
+                with suppress(OSError):
                     os.remove(target)
-                except OSError:
-                    pass
-    except OSError:
-        pass

@@ -1,8 +1,8 @@
-
 import json
 import os
 import shutil
 import sys
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -247,11 +247,9 @@ def migrate_legacy_state():
     new_logs = os.path.join(writable_base(), "logs")
     if os.path.isdir(legacy_logs) and not os.path.exists(new_logs):
         os.makedirs(writable_base(), exist_ok=True)
-        try:
+        with suppress(OSError):
             shutil.move(legacy_logs, new_logs)
             moved.append("logs/")
-        except OSError:
-            pass
     return moved
 
 

@@ -19,6 +19,7 @@ import platform
 import re
 import subprocess
 import urllib.request
+from contextlib import suppress
 from pathlib import Path
 
 from minint.foundation.diagnostics.raw_log_handler import log_f12_cli, log_f12_net
@@ -210,12 +211,10 @@ def node_exe(probe_version: bool = True) -> Path | None:
     if exe.is_file():
         # [macOS] tar.gz 추출 시 실행 비트 누락 방지
         if not _np_is_win():
-            try:
+            with suppress(OSError):
                 mode = os.stat(exe).st_mode
                 if not (mode & 0o111):
                     os.chmod(exe, mode | 0o755)
-            except OSError:
-                pass
         # [L0 경로] 버전 probe 생략 — 존재 확인만으로 반환 (subprocess 0회)
         return exe
 
@@ -346,7 +345,5 @@ def _prune_outdated_node_dirs():
             continue
         # npm/node_modules가 포함된 폴더만 대상 (안전장치)
         if any(f.startswith("node") for f in os.listdir(full)[:5]):
-            try:
+            with suppress(OSError):
                 _shutil.rmtree(full, ignore_errors=True)
-            except OSError:
-                pass

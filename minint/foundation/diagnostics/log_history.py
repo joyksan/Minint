@@ -1,3 +1,4 @@
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -119,8 +120,6 @@ def _prune():
                 if not (name.startswith("minint_") and name.endswith(".log")):
                     continue
                 p = os.path.join(d, name)
-                try:
+                with suppress(OSError):
                     if os.path.getmtime(p) < cutoff:
                         os.remove(p)
-                except OSError:
-                    pass

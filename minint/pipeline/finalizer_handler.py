@@ -7,9 +7,9 @@
   ctx.current_url       : str   — 현재 처리 중인 URL (실패 시 참조)
 ──────────────────────────────────────────────────────────────────
 """
-
 import os
 import re
+from contextlib import suppress
 
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import display_width
@@ -173,12 +173,10 @@ def _report_failed_targets(ctx, total, failed_targets) -> None:
     if failed_targets:
         if total > 1:
             ff_path = os.path.join(ctx.cfg["download_path"], "failed_urls.txt")
-            try:
+            with suppress(OSError):
                 with open(ff_path, "w", encoding="utf-8") as f:
                     # failed_targets는 (url, AnalysisError) 튜플 — url만 추출
                     f.writelines(u + "\n" for u, _ in failed_targets)
-            except OSError:  # 실패 URL 목록 기록 실패는 최종 마감 로그가 대체
-                pass
         try:
             _already = set(getattr(ctx, "_reported_failed", None) or set())
         except Exception:  # noqa: BLE001 — 조회 실패 시 전량 보고

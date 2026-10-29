@@ -13,6 +13,7 @@ import copy
 import logging
 import os
 from collections.abc import Callable
+from contextlib import suppress
 from typing import Any
 
 from PySide6.QtCore import QObject, Signal
@@ -308,10 +309,8 @@ class TaskManager(QObject):
                 ]
                 for p in procs:
                     if p is not None:
-                        try:
+                        with suppress(OSError):
                             kill_tree(p)
-                        except OSError:
-                            pass
                 worker._live_proc = None
 
             with guard(Boundary.PROCESS, "task_manager.abort_task:324"):
@@ -513,12 +512,10 @@ class TaskManager(QObject):
         with guard(Boundary.PROCESS, "task_manager.absorb_done:538"):
             if media_ref:
                 task.file_path = str(media_ref)
-                try:
+                with suppress(OSError):
                     import os as _os
 
                     task.file_size = int(_os.path.getsize(media_ref))
-                except OSError:
-                    pass
         if task.state in (
             TaskState.DOWNLOADING,
             TaskState.READY,
@@ -605,10 +602,8 @@ class TaskManager(QObject):
             task.live_step += 1
         if media_ref:
             task.file_path = str(media_ref)
-            try:
+            with suppress(OSError):
                 task.file_size = int(_os.path.getsize(media_ref))
-            except OSError:
-                pass
         if is_error and msg:
             task.error_msg = str(msg)
         if error_code:

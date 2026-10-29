@@ -1,3 +1,4 @@
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -410,14 +411,11 @@ class DownloadWorker(QThread):
         for proc in handles:
             if proc is None:
                 continue
-            try:
+            with suppress(OSError):
                 kill_tree(proc)
                 raw_log.raw(
                     "dl",
                     emit_error_warn("DL", "FFMP", "live recorder killed", "worker terminated"),
                     to_tui=True,
                 )
-            except OSError:
-                # 프로세스가 이미 종료되었거나 권한 부족일 때만 안전하게 무시
-                pass
         self._live_proc = None
