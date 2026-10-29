@@ -9,6 +9,7 @@ from typing import Any
 
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 
 
 def _stale_enrich_rows(batch) -> list[dict]:
@@ -123,15 +124,13 @@ class EnrichController:
         worker = TxtEnrichWorker(
             batch_id, targets, getattr(self.win, "cfg", None) or {}, gen=gen)
         if _after is not None:
-            try:
+            with guard(Boundary.UI_SLOT, "enrich_controller._start_txt_enrich:126"):
                 _aft = getattr(self.win, "_txt_after", None)
                 if _aft is None:
                     _aft = self.win._txt_after = {}
                 _aft[batch_id] = _after
-            except Exception:  # noqa: BLE001, S110 — 연쇄 등록 실패 무시
-                pass
         worker.finished_enrich.connect(self._on_txt_enrich_finished)
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._start_txt_enrich:134"):
             _regs = getattr(self.win, "_txt_enrichers", None)
             if _regs is None:
                 _regs = self.win._txt_enrichers = {}
@@ -140,8 +139,6 @@ class EnrichController:
             if _act is None:
                 _act = self.win._txt_enrich_active = set()
             _act.add(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 등록 실패 시 기동 계속
-            pass
         _ev = _le.emit_event(
             "ANAL", "RUN", "YT",
             _le.analysis_tick_msg(0, len(driven), None, "loading..."),
@@ -150,10 +147,8 @@ class EnrichController:
                  is_progress=True)
         worker.finished.connect(
             lambda: getattr(self.win, "_txt_enrichers", {}).pop(batch_id, None))
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._start_txt_enrich:153"):
             worker.finished.connect(worker.deleteLater)
-        except Exception:  # noqa: BLE001, S110 — 정리 연결 실패 무시
-            pass
         worker.start()
 
     def _on_txt_enrich_finished(self, batch_id, entries, expanded, gen=0) -> None:
@@ -174,82 +169,62 @@ class EnrichController:
             _cur = int(gen or 0)
         if int(gen or 0) != _cur:
             return
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._on_txt_enrich_finished:177"):
             getattr(self.win, "_txt_enrich_active", set()).discard(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._on_txt_enrich_finished:181"):
             remove = getattr(getattr(self.win, "console", None),
                              "remove_component", None)
             if callable(remove):
                 remove(txt_slot_id(batch_id))
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._on_txt_enrich_finished:188"):
             tm = getattr(self.win, "task_manager", None)
             batch = tm.get_batch(batch_id) if tm is not None else None
             if batch is None:
                 return
-            try:
+            with guard(Boundary.UI_SLOT, "enrich_controller._on_txt_enrich_finished:193"):
                 batch.expanded = {**(getattr(batch, "expanded", None) or {}),
                                   **(expanded or {})}
-            except Exception:  # noqa: BLE001, S110 — 전개 병합 실패 무시
-                pass
             refresh_batch_card(
                 self.win.console, batch, tm.batch_members(batch_id),
                 pick_open=self.win._pick_ctrl._batch_pick_open(batch_id),
             )
-        except Exception:  # noqa: BLE001, S110 — 반영 실패 무시
-            pass
         # [R] 연쇄 — 등록된 1회 콜백을 소비한다.
         try:
             _cb = getattr(self.win, "_txt_after", {}).pop(batch_id, None)
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
             _cb = None
         if callable(_cb):
-            try:
+            with guard(Boundary.UI_SLOT, "enrich_controller._on_txt_enrich_finished:210"):
                 _cb()
-            except Exception:  # noqa: BLE001, S110 — 연쇄 실패 무시
-                pass
 
     def _stop_txt_enrich(self, batch_id: str) -> None:
         """드라이버 중단 — 최대 probe 1회 뒤 스레드가 스스로 끝난다."""
         # [A-1] 세대 무효화 — 중단 후 늦게 도착한旧 인도는 버려진다.
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_txt_enrich:218"):
             _gen = getattr(self.win, "_txt_gen", None)
             if _gen is None:
                 _gen = self.win._txt_gen = {}
             _gen[batch_id] = int(_gen.get(batch_id, 0) or 0) + 1
-        except Exception:  # noqa: BLE001, S110 — 무효화 실패 무시
-            pass
         try:
             worker = getattr(self.win, "_txt_enrichers", {}).pop(batch_id, None)
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
             worker = None
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_txt_enrich:229"):
             getattr(self.win, "_txt_after", {}).pop(batch_id, None)
-        except Exception:  # noqa: BLE001, S110 — 연쇄 파기 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_txt_enrich:233"):
             getattr(self.win, "_txt_enrich_active", set()).discard(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
         # [A-1] 진행 슬롯은 중단 시점이 치운다 — 늦은旧 인도가 버려져도 잔류 없음.
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_txt_enrich:238"):
             from minint.workers.txt_enrich import txt_slot_id
 
             remove = getattr(getattr(self.win, "console", None),
                              "remove_component", None)
             if callable(remove):
                 remove(txt_slot_id(batch_id))
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         if worker is None:
             return
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_txt_enrich:249"):
             worker.stop()
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
 
     def _stop_all_txt_enrich(self) -> None:
         """창 종료용 — 대기 없이 취소 플래그만 (스레드는 스스로 종료).
@@ -266,14 +241,10 @@ class EnrichController:
         except Exception:  # noqa: BLE001 — 조회 실패 시 없음
             ids = []
         for _bid in ids:
-            try:
+            with guard(Boundary.UI_SLOT, "enrich_controller._stop_all_txt_enrich:269"):
                 self._stop_txt_enrich(_bid)
-            except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
-                pass
-        try:
+        with guard(Boundary.UI_SLOT, "enrich_controller._stop_all_txt_enrich:273"):
             self.win._txt_stopping = [w for w in workers if w is not None]
-        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            pass
 
     def _wait_txt_stopping(self, timeout_ms: int = 1500) -> None:
         """[A-2] 종료 대기 — 취소된 TXT 워커 bounded wait.
@@ -293,7 +264,7 @@ class EnrichController:
                     w.wait(int(timeout_ms))
             except Exception:  # noqa: BLE001 — 대기 실패 무시
                 continue
-            try:
+            with guard(Boundary.UI_SLOT, "enrich_controller._wait_txt_stopping:296"):
                 if w is not None and w.isRunning():
                     raw_log.raw(
                         "shutdown",
@@ -305,5 +276,3 @@ class EnrichController:
                         ),
                         to_tui=False,
                     )
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
