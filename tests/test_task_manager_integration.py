@@ -318,8 +318,8 @@ class TestCardActionDispatch:
 
         win.action_bar.url_input.setText(url)
         win.base_anim_url = url
-        win._pick_targets = [url]
-        win._extracted_seq = 7
+        win.state.analysis.pick_targets = [url]
+        win.state.analysis.extracted_seq = 7
         win._format_picker_controller = SimpleNamespace(
             selected_video_id="303",
             selected_audio_id="249-drc",

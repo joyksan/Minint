@@ -38,7 +38,6 @@ def test_cancel_signal_reaches_download_worker_live_state(tmp_path):
 def test_media_controller_lifecycle_state_transitions():
     """MediaController의 다운로드 및 취소/스킵 상태 머신 전이를 런타임에 검증."""
     view_mock = Mock()
-    view_mock.extracted_data = {"info": "existing", "v_list": [1], "a_list": [2]}
     from minint.control.state import AppState
 
     ctrl = MediaController(view_mock, AppState())

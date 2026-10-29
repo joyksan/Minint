@@ -128,7 +128,7 @@ class TestRedundantAnalysisSkipped:
         url = "https://youtu.be/abcDEFghijk"
         win.action_bar.url_input.setText(url)
         win.base_anim_url = url
-        win.extracted_data = {"info": {"title": "T"}, "variants": []}
+        win.state.analysis.extracted = {"info": {"title": "T"}, "variants": []}
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
         called: list = []
         monkeypatch.setattr(
@@ -155,7 +155,7 @@ class TestRetryStaysOnCard:
         t = DownloadTask(url=url, task_id="t_retry", state=state)
         t.title = "retry title"
         win.task_manager.add_task(t, auto_start=False)
-        win.extracted_data = {"info": {}}
+        win.state.analysis.extracted = {"info": {}}
         monkeypatch.setattr(win.download_coord, "_attach_live_info", lambda targets: targets)
         spawned: list = []
         monkeypatch.setattr(

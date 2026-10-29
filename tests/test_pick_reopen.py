@@ -16,13 +16,13 @@ def _window(qapp):
     win = MainWindow()
     win._startup_completed = True
     win.base_anim_url = "https://youtu.be/abcDEFghijk"
-    win.extracted_data = {"info": None, "variants": []}
-    win._extracted_seq = 1
+    win.state.analysis.extracted = {"info": None, "variants": []}
+    win.state.analysis.extracted_seq = 1
     return win
 
 
 def _with_analysis(win):
-    win.extracted_data = {
+    win.state.analysis.extracted = {
         "info": {},
         "variants": variants_from_lists([{"id": "399", "format_id": "399", "height": 1080}], [{"id": "251", "format_id": "251"}]),
     }
@@ -57,4 +57,4 @@ def test_preflight_failure_leaves_no_pending(qapp, monkeypatch):
     monkeypatch.setattr(win, "_preflight_deps_check", lambda: False)
     monkeypatch.setattr(win, "_arm_analysis_watchdog", lambda: None)
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(win, "_pick_pending", False) is False, "preflight 실패에 보류가 남았다"
+    assert win.state.analysis.pick_requested is False, "preflight 실패에 보류가 남았다"

@@ -56,26 +56,9 @@ class CoordinatorHost(LogView, CardView, InputView, Protocol):
     _startup_coord: Any
     _dependency_orchestrator: Any
     base_anim_url: str
-    extracted_data: dict
-    _analysis_failed: bool
-    _analysis_seq: int
-    _analysis_started_at: float
-    _analysis_tick_nm: Any
     _deps_failed: list
-    _dl_epoch: int
-    _dl_epoch_used: bool
     _entry_batch_id: str
-    _extracted_seq: int
-    _last_dl_aborted: bool
-    _last_dl_failed: Any
-    _last_dl_key: Any
-    _last_dl_paused: bool
-    _last_dl_seq: int
     _last_guidance_key: Any
-    _live_session_stats: dict
-    _pending_download: tuple
-    _pick_pending: bool
-    _pick_targets: Any
     _pot_prewarm_started: bool
     _retry_ticker: Any
     _stale_updates: Any

@@ -3,11 +3,37 @@
 
 [v4.0.0][12] Task 4 이후: 위젯 API 대신 상태 모델·문자열 계약·시그널을 검증한다.
 """
+from types import SimpleNamespace
+
 from PySide6.QtWidgets import QApplication
 
+from minint.control.state import AppState
 from minint.media.variant import variants_from_lists
 from minint.ui.components.format_picker_overlay import FormatPickerOverlay
 from tests.support import call_view
+
+_ANALYSIS_FIELDS = {
+    "extracted_data": "extracted",
+    "_analysis_seq": "seq",
+    "_extracted_seq": "extracted_seq",
+    "_analysis_failed": "failed",
+    "_analysis_started_at": "started_at",
+    "_analysis_tick_nm": "tick_nm",
+    "_pick_pending": "pick_requested",
+    "_pick_targets": "pick_targets",
+}
+
+
+def _win(**kw):
+    """창 대역 — 레거시 상태 인자를 AppState 도메인으로 흡수한다."""
+    state = kw.pop("state", None) or AppState()
+    for legacy, field in _ANALYSIS_FIELDS.items():
+        if legacy in kw:
+            setattr(state.analysis, field, kw.pop(legacy))
+    ctrl = kw.get("_format_picker_controller")
+    if ctrl is not None and getattr(ctrl, "_data_seq", None) is None:
+        ctrl._data_seq = state.analysis.extracted_seq
+    return SimpleNamespace(state=state, **kw)
 
 
 def _ensure_qapp():
@@ -221,7 +247,6 @@ def _pos_for_row_id(view, console, row_id, col=5):
 
 def test_pick_click_selects_row_and_side():
     """클릭 매핑 — 행 번호+좌우로 선택+포커스, 카드 갱신까지."""
-    from types import SimpleNamespace
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
@@ -230,7 +255,7 @@ def test_pick_click_selects_row_and_side():
 
 
     refreshed = []
-    fake = SimpleNamespace(
+    fake = _win(
         _format_picker_controller=ctrl,
         console=console,
         _platform_of_url=lambda *a: "YT",
@@ -248,7 +273,6 @@ def test_pick_click_selects_row_and_side():
 
 def test_pick_click_ignores_non_data_and_overflow():
     """데이터행 아니면 클릭 통과, 범위 밖이면 무시."""
-    from types import SimpleNamespace
 
     from PySide6.QtCore import QPoint
 
@@ -257,7 +281,7 @@ def test_pick_click_ignores_non_data_and_overflow():
     v_list, a_list = _sample_formats()
     ctrl = _ctrl_for(v_list, a_list)
     _view, console = _seeded_pick_view(ctrl)
-    fake = SimpleNamespace(
+    fake = _win(
         _format_picker_controller=ctrl,
         console=console,
         _platform_of_url=lambda *a: "YT",
@@ -284,7 +308,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
     v_list, a_list = _sample_formats()
     ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
-    fake = SimpleNamespace(
+    fake = _win(
         _format_picker_controller=ctrl,
         action_bar=SimpleNamespace(url_input=SimpleNamespace()),
         _platform_of_url=lambda *a: "YT",
@@ -421,7 +445,6 @@ def test_format_picker_is_not_qwidget():
 
 def test_pick_key_left_right_switch_focus_and_refresh_spec():
     """url_input 가로채기: 좌우키가 포커스를 바꾸고 카드 2행을 갱신한다."""
-    from types import SimpleNamespace
 
     from PySide6.QtCore import Qt
 
@@ -430,7 +453,7 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
     v_list, a_list = _sample_formats()
     ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
-    fake = SimpleNamespace(
+    fake = _win(
         _format_picker_controller=ctrl,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a, p)),
@@ -449,10 +472,9 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
 
 def test_refresh_pick_spec_noops_without_controller():
     """컨트롤러 없으면 카드 갱신도 조용히 스킵."""
-    from types import SimpleNamespace
 
 
-    fake = SimpleNamespace(_format_picker_controller=None)
+    fake = _win(_format_picker_controller=None)
     fake = _with_pick_ctrl(fake)
     call_view(fake, '_refresh_pick_spec')
 
@@ -607,7 +629,7 @@ def test_entry_click_toggles_row_and_all():
     view, console = _seeded_pick_view(ctrl)
 
     def run_click(ri, col=3):
-        fake = SimpleNamespace(_format_picker_controller=ctrl,
+        fake = _win(_format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
         return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
@@ -629,7 +651,6 @@ def test_entry_click_toggles_row_and_all():
 
 def test_entry_key_routing():
     """ENTRY 키 — 이동·선택·해제·전체·확정(다운로드 아님)."""
-    from types import SimpleNamespace
 
     from PySide6.QtCore import Qt
 
@@ -637,7 +658,7 @@ def test_entry_key_routing():
     ctrl = _entry_ctrl(3)
     confirmed = []
     ctrl.entry_confirmed.connect(confirmed.append)
-    fake = SimpleNamespace(_format_picker_controller=ctrl)
+    fake = _win(_format_picker_controller=ctrl)
     fake = _with_pick_ctrl(fake)
     key = fake._pick_ctrl._on_entry_key
     key(Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
@@ -666,7 +687,7 @@ def _entry_fake():
         def append(self, *a, **k):
             pass
 
-    fake = SimpleNamespace(
+    fake = _win(
         _format_picker_controller=None,
         _extracted_seq=7,
         _confirmed_entries=None,
@@ -762,7 +783,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
 
     _ensure_qapp()
     started = []
-    fake = SimpleNamespace(
+    fake = _win(
         _analysis_failed=False,
         _extracted_seq=seq,
         _confirmed_entries=confirmed,
@@ -850,9 +871,8 @@ def test_split_batch_lines_drops_invalid_quietly(tmp_path):
     """배치 분해 — 무효 제거, 전량 무효면 빈손 (빨간 줄 없음)."""
 
     _ensure_qapp()
-    from types import SimpleNamespace
 
-    fake = SimpleNamespace()
+    fake = _win()
     fake = _with_pick_ctrl(fake)
     split = lambda raw: call_view(fake, '_split_batch_lines', raw)
     assert split("https://youtu.be/a\nhello\n\n# c\nwww.youtu.be/b") == [
@@ -875,7 +895,7 @@ def test_toggle_multi_opens_entry_not_download():
     _ensure_qapp()
     opened = []
     started = []
-    fake = SimpleNamespace(
+    fake = _win(
         _analysis_failed=False,
         _extracted_seq=7,
         _confirmed_entries=None,
@@ -916,7 +936,7 @@ def test_toggle_single_invalid_still_fails():
 
     _ensure_qapp()
     logs = []
-    fake = SimpleNamespace(
+    fake = _win(
         _analysis_failed=False,
         _extracted_seq=7,
         _confirmed_entries=None,
@@ -948,13 +968,12 @@ def test_toggle_single_invalid_still_fails():
 
 def test_pick_flow_routes_playlist_to_entry():
     """카드 O — 플리 데이터 IDLE에 ENTRY 오픈."""
-    from types import SimpleNamespace
 
     from minint.control.state import AppPhase
 
     _ensure_qapp()
     opened = []
-    fake = SimpleNamespace(
+    fake = _win(
         base_anim_url="https://www.youtube.com/playlist?list=x",
         extracted_data={"is_playlist": True, "entries": [
             {"title": "a", "url": "https://youtu.be/a"}]},
@@ -981,7 +1000,6 @@ def test_entry_guide_row_is_dim_with_pink_box():
 
 def test_entry_click_outside_box_moves_focus_only():
     """체크박스 밖 클릭 — 포커스만, 토글 없음."""
-    from types import SimpleNamespace
 
 
     _ensure_qapp()
@@ -989,7 +1007,7 @@ def test_entry_click_outside_box_moves_focus_only():
     view, console = _seeded_pick_view(ctrl)
 
     def run_click(ri, col):
-        fake = SimpleNamespace(_format_picker_controller=ctrl,
+        fake = _win(_format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
         return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
@@ -1048,7 +1066,7 @@ def test_entry_confirm_playlists_video_total():
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
-    fake.extracted_data = {"expanded": {
+    fake.state.analysis.extracted = {"expanded": {
         "https://www.youtube.com/playlist?list=a": [
             {"title": "v1", "url": "https://youtu.be/v1"},
             {"title": "v2", "url": "https://youtu.be/v2"},
@@ -1067,7 +1085,7 @@ def test_entry_confirm_mixed_stores_flat_urls():
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
-    fake.extracted_data = {"expanded": {
+    fake.state.analysis.extracted = {"expanded": {
         "https://www.youtube.com/playlist?list=a": [
             {"title": "v1", "url": "https://youtu.be/v1"},
         ],
@@ -1165,7 +1183,7 @@ def test_entry_confirm_expands_playlists_to_videos():
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
-    fake.extracted_data = {
+    fake.state.analysis.extracted = {
         "is_playlist": True,
         "expanded": {
             "https://www.youtube.com/playlist?list=x": [

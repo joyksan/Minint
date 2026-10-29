@@ -164,10 +164,10 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
         win = main_module.MainWindow()
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
-                win._analysis_seq = 1
+                win.state.analysis.seq = 1
                 call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 _bars(win)  # 매 기동마다 배수 펌프 — 몰아보내기 유실 방지
-                win._analysis_seq = 2  # Enter 재분석이 돌면 새 batch
+                win.state.analysis.seq = 2  # Enter 재분석이 돌면 새 batch
                 call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 bars = _bars(win)
                 # 동일 URL이라도 재분석되면 새 세대 ID를 생성한다.
@@ -177,7 +177,7 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
                 assert bars[0].live is False, "옛 바 미동결"
                 assert bars[1].live is True
 
-                win._analysis_seq = 3
+                win.state.analysis.seq = 3
                 call_view(win, '_start_download', ['https://youtu.be/bbb'], 'auto', 'auto')
                 bars = _bars(win)
                 assert len(bars) == 3, bars
@@ -228,7 +228,7 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 bars = _bars(win)
                 assert [b.component_id for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
-                assert win._dl_epoch == 1, win._dl_epoch  # 2세대 = 구 세대 은퇴
+                assert win.state.download.epoch == 1, win.state.download.epoch  # 2세대 = 구 세대 은퇴
                 rows_before = win.console.model.rowCount()
 
                 # 은퇴 세대(구 `dl_progress`) 틱 — 화면에 닿지 않는다.
@@ -279,7 +279,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
         win = main_module.MainWindow()
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
-                win._analysis_seq = 1
+                win.state.analysis.seq = 1
                 call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 bars = _bars(win)
                 assert len(bars) == 1
@@ -287,7 +287,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
 
                 # 다운로드 중단 (ESC / abort)
                 win.abort_download()
-                assert win._last_dl_aborted is True
+                assert win.state.download.last_aborted is True
 
                 # 새 분석 없이 동일 URL로 Start 재개
                 call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
@@ -448,13 +448,13 @@ def test_reanalysis_after_cancel_keeps_boundary(qapp):
                 win.run_analysis()
                 # 카드 ← 성공 경로 직접 마감 (네트워크 없이).
                 win.ctrl._set_analyzing(False)
-                win.extracted_data = _vod_data()
+                win.state.analysis.extracted = _vod_data()
                 win.stop_analysis_anim(ok=True)
                 # 분석중 취소 시뮬레이션 후 재분석.
                 win.ctrl._set_analyzing(True)
                 win.ctrl.abandon_analysis()
                 # 취소분은 결과가 없으므로 강제 재분석 (성공 주입분 비움).
-                win.extracted_data = {"info": None, "v_list": [], "a_list": []}
+                win.state.analysis.extracted = {"info": None, "v_list": [], "a_list": []}
                 win.run_analysis()
                 raw_mod.flush(timeout=2.0)
                 QTest.qWait(300)

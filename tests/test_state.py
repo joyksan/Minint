@@ -138,53 +138,25 @@ def test_arm_analysis_resets_watchdog():
     assert not state.analysis_active
 
 
-def test_window_analysis_fields_delegate_to_state(qapp):
-    """P2-3 — 실제 창의 분석 필드는 state.analysis 하나를 가리킨다."""
+def test_window_has_no_legacy_state_aliases(qapp):
+    """P6-1 — 창은 상태 필드의 별칭을 다시 만들지 않는다."""
     from tests.harness import make_window
 
     win = make_window()
     try:
-        data = {"info": {"title": "x"}, "variants": []}
-        win.extracted_data = data
-        assert win.state.analysis.extracted is data
-
-        win.state.analysis.seq = 7
-        win.state.analysis.extracted_seq = 6
-        win.state.analysis.failed = True
-        win.state.analysis.started_at = 1.5
-        win.state.analysis.tick_nm = ("a", "b")
-        win.state.analysis.pick_requested = True
-        win.state.analysis.pick_targets = ["https://example.test"]
-
-        assert getattr(win, "_analysis_seq") == 7
-        assert getattr(win, "_extracted_seq") == 6
-        assert getattr(win, "_analysis_failed") is True
-        assert getattr(win, "_analysis_started_at") == 1.5
-        assert getattr(win, "_analysis_tick_nm") == ("a", "b")
-        assert getattr(win, "_pick_pending") is True
-        assert getattr(win, "_pick_targets") == ["https://example.test"]
-    finally:
-        win._on_destroyed_unsubscribe()
-        win.hide()
-        win.deleteLater()
-        qapp.processEvents()
-
-def test_window_download_fields_delegate_to_state(qapp):
-    """P2-4 — 실제 창의 다운로드 필드는 state.download 하나를 가리킨다."""
-    from tests.harness import make_window
-
-    win = make_window()
-    try:
-        win._last_dl_key = ("https://example.test",)
-        win._dl_epoch = 3
-        win._pending_download = (["https://example.test"], "auto", "auto")
-        win._live_session_stats["fail"] = 2
-
-        assert win.state.download.last_key == ("https://example.test",)
-        assert win.state.download.epoch == 3
-        assert win.state.download.pending == (
-            ["https://example.test"], "auto", "auto")
-        assert win.state.download.live_stats["fail"] == 2
+        for name in (
+            "extracted_data",
+            "_analysis_seq",
+            "_extracted_seq",
+            "_analysis_failed",
+            "_pick_pending",
+            "_pick_targets",
+            "_last_dl_key",
+            "_dl_epoch",
+            "_pending_download",
+            "_live_session_stats",
+        ):
+            assert not hasattr(win, name), name
     finally:
         win._on_destroyed_unsubscribe()
         win.hide()

@@ -23,13 +23,13 @@ class AnalysisAuxMixin:
         win = self.win
         win._ensure_gate_state().arm_analysis()
         with guard(Boundary.UI_SLOT, "analysis_aux.arm_analysis_watchdog:24"):
-            win._analysis_tick_nm = None
+            win.state.analysis.tick_nm = None
         try:
             import time as _time
 
-            win._analysis_started_at = _time.monotonic()
+            win.state.analysis.started_at = _time.monotonic()
         except Exception:  # noqa: BLE001 — 시각 실패 시 틱 생략
-            win._analysis_started_at = None
+            win.state.analysis.started_at = None
 
     def disarm_analysis_watchdog(self):
         """[Watchdog] 분석 마감(성공/실패/만료) 해제 — 만료의 영속 재판정을 끊는다."""
@@ -95,7 +95,7 @@ class AnalysisAuxMixin:
         win._arm_analysis_watchdog()
         if not self.preflight_deps_check():
             return
-        win._analysis_seq += 1
+        win.state.analysis.seq += 1
         _tm = getattr(win, "task_manager", None)
         win.ctrl.spawn_analyzer(
             url, win.cfg,
@@ -251,7 +251,7 @@ class AnalysisAuxMixin:
         """enrich (n/N) 슬롯 제거 — 종료 시 TUI 잔류 금지 (S5)."""
         win = self.win
         with guard(Boundary.UI_SLOT, "analysis_aux.clear_analysis_progress_slot:260"):
-            win._analysis_tick_nm = None
+            win.state.analysis.tick_nm = None
         with guard(Boundary.UI_SLOT, "analysis_aux.clear_analysis_progress_slot:264"):
             remove = getattr(getattr(win, "console", None), "remove_component", None)
             if callable(remove):
@@ -277,7 +277,7 @@ class AnalysisAuxMixin:
         # enrich 틱과 같은 슬롯 제자리 갱신 (줄 추가 없음, 교대 없음).
         # 좀비 틱은 _render_concise 가드가 버린다 (analyzing False).
         try:
-            _t0 = getattr(win, "_analysis_started_at", None)
+            _t0 = getattr(win.state.analysis, "started_at", None)
             _on = bool(gs.analysis_active
                        and getattr(getattr(win, "ctrl", None), "analyzing", False))
         except Exception:  # noqa: BLE001 — 조회 실패 시 침묵
@@ -290,7 +290,7 @@ class AnalysisAuxMixin:
                 from minint.foundation.diagnostics import raw_log_handler as _raw
 
                 _n = max(0, int(_time.monotonic() - _t0))
-                _nm = getattr(win, "_analysis_tick_nm", None)
+                _nm = getattr(win.state.analysis, "tick_nm", None)
                 _pn, _pm = (_nm if isinstance(_nm, tuple) else (None, None))
                 _ev = _le.emit_event(
                     "ANAL", "RUN", "YT",
@@ -311,8 +311,8 @@ class AnalysisAuxMixin:
         if not win.ctrl.analyzing:
             return
         win.ctrl.abandon_analysis()
-        win._pick_pending = False
-        win._pick_targets = []
+        win.state.analysis.pick_requested = False
+        win.state.analysis.pick_targets = []
         win.ctrl._set_picking(False)
         win._pick_ctrl._clear_pick_key_handler()
         with guard(Boundary.UI_SLOT, "analysis_aux.on_analysis_timeout:331"):

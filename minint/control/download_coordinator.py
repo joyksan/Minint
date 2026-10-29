@@ -97,7 +97,7 @@ class DownloadCoordinator:
         win = self.win
         # [v3.12.8 BUG-3] 분석 실패 게이트 — 키보드·버튼·자동 큐잉이 전부 이 경로를
         # 통과하므로 진입부에서 한 번만 막으면 된다.
-        if getattr(win, "_analysis_failed", False):
+        if getattr(win.state.analysis, "failed", False):
             win.append_concise_log(
                 log_emitter.emit_event(
                     "DL", "SKIP", "MAIN", "analysis failed (fix url)"
@@ -180,10 +180,10 @@ class DownloadCoordinator:
             return
 
         # [E3] Enter=다운로드만 — pick 자동 분기 폐지. Format 버튼이 pick flow 담당.
-        info = (win.extracted_data or {}).get("info") or {}
+        info = (win.state.analysis.extracted or {}).get("info") or {}
         needs_pot = _needs_pot(info)
         if needs_pot and win._pot_manager.is_busy():
-            win._pending_download = (targets, *win._pick_ctrl._start_ids_for(targets))
+            win.state.download.pending = (targets, *win._pick_ctrl._start_ids_for(targets))
             for _t in _tasks_for_urls(win, targets):
                 _t.pot_wait = True
                 _t.gated = True
@@ -196,7 +196,7 @@ class DownloadCoordinator:
         if needs_pot:
             self._wait_pot_if_needed()
             if not win._pot_manager.is_ready():
-                win._pending_download = (targets, *win._pick_ctrl._start_ids_for(targets))
+                win.state.download.pending = (targets, *win._pick_ctrl._start_ids_for(targets))
                 for _t in _tasks_for_urls(win, targets):
                     _t.pot_wait = True
                     _t.gated = True
@@ -208,8 +208,8 @@ class DownloadCoordinator:
                 return
 
         # [보류 stale 제거 — 실측] 직접 기동이면 보류분은 폐기한다.
-        if getattr(win, "_pending_download", None) is not None:
-            win._pending_download = None
+        if getattr(win.state.download, "pending", None) is not None:
+            win.state.download.pending = None
             with guard(Boundary.NETWORK, "download_coordinator.toggle_download:214"):
                 from minint.foundation.diagnostics.log_event import LogEvent
 
@@ -276,14 +276,14 @@ class DownloadCoordinator:
         if win.ctrl.canceled:
             return
         win.ctrl.request_cancel()
-        win._last_dl_aborted = True
+        win.state.download.last_aborted = True
         from minint.foundation.diagnostics.log_emitter_service import emit_dl
         from minint.pipeline.progress_emitter_service import (
             dl_slot_for_epoch,
         )
 
         try:
-            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+            _epoch = int(getattr(win.state.download, "epoch", 0) or 0)
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
             _epoch = 0
 
@@ -392,7 +392,7 @@ class DownloadCoordinator:
             win.abort_download()
             return
         win.ctrl.request_pause()
-        win._last_dl_paused = True
+        win.state.download.last_paused = True
         # [v4.0.0 TaskCard] 태스크 소유는 위에서 처리済み — 여기는 구 경로만.
         # 동결줄 규칙 동일: 태스크 소유면 카드가 동결줄을 가지므로 epoch 동결 생략.
         _task_owned = False
@@ -402,7 +402,7 @@ class DownloadCoordinator:
         )
 
         try:
-            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+            _epoch = int(getattr(win.state.download, "epoch", 0) or 0)
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
             _epoch = 0
 
@@ -468,9 +468,9 @@ class DownloadCoordinator:
             win.ctrl.request_cancel()
             if hasattr(win, "console") and hasattr(win.console, "clear_status_line"):
                 win.console.clear_status_line()
-            win.extracted_data = {"info": None, "variants": []}
+            win.state.analysis.extracted = {"info": None, "variants": []}
             win.base_anim_url = ""
-            win._analysis_failed = False
+            win.state.analysis.failed = False
             win.update_ui_state()
         else:
             win.action_bar.url_input.clear()
@@ -479,7 +479,7 @@ class DownloadCoordinator:
     def _wait_pot_if_needed(self) -> None:
         """PO 토큰 필요 시 서버 기동 대기."""
         win = self.win
-        info = (win.extracted_data or {}).get("info") or {}
+        info = (win.state.analysis.extracted or {}).get("info") or {}
         if not _needs_pot(info):
             return
 
@@ -503,7 +503,7 @@ class DownloadCoordinator:
             first = targets[0]
             if not isinstance(first, str):
                 return targets
-            info = (getattr(win, "extracted_data", None) or {}).get("info") or {}
+            info = (getattr(win.state.analysis, "extracted", None) or {}).get("info") or {}
             if not isinstance(info, dict):
                 return targets
             vid = str(info.get("id") or info.get("live_id") or "")
@@ -557,7 +557,7 @@ class DownloadCoordinator:
                     # 3) 그 외(명단 없이 fail>0·중단) FAILED — 종전 안전측
                     if t.url in failed_urls:
                         _to_failed = True
-                    elif (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)) or failed_urls:
+                    elif (fail_count == 0 and not getattr(win.state.download, "last_aborted", False)) or failed_urls:
                         _to_failed = False
                     else:
                         _to_failed = True
@@ -604,15 +604,15 @@ class DownloadCoordinator:
                         if batch.batch_id in _waiting:
                             continue
                         emit_card("finalize", batch_id=batch.batch_id)
-        _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
-                   and not getattr(win, "_last_dl_paused", False))
+        _closed = (fail_count == 0 and not getattr(win.state.download, "last_aborted", False)
+                   and not getattr(win.state.download, "last_paused", False))
         if _closed:
             self.retrier._close_dl_batch()
-        win._last_dl_aborted = False
+        win.state.download.last_aborted = False
         try:
-            win._last_dl_failed = bool(fail_count)
+            win.state.download.last_failed = bool(fail_count)
         except Exception:  # noqa: BLE001 — 판정 실패 시 닫힘(안전측)
-            win._last_dl_failed = False
+            win.state.download.last_failed = False
         win.update_ui_state()
 
         if _closed:

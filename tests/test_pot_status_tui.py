@@ -79,7 +79,7 @@ def test_failed_still_reaches_tui(monkeypatch, qapp):
 def _toggle_fake(url):
     from types import SimpleNamespace
 
-    from minint.control.state import AppPhase
+    from minint.control.state import AnalysisState, AppPhase, AppState
     from minint.control.task_manager import TaskManager
     from minint.core.task_model import DownloadTask, TaskState
 
@@ -87,7 +87,8 @@ def _toggle_fake(url):
     tm.add_task(DownloadTask(url=url, task_id="t1", state=TaskState.READY),
                 auto_start=False)
     return SimpleNamespace(
-        _analysis_failed=False,
+        state=AppState(analysis=AnalysisState(
+            failed=False, extracted={"info": {"age_limit": 18}})),
         get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         analyze_coord=SimpleNamespace(
@@ -108,9 +109,7 @@ def _toggle_fake(url):
         update_ui_state=lambda: None,
         task_manager=tm,
         cfg={},
-        extracted_data={"info": {"age_limit": 18}},
         _pot_manager=SimpleNamespace(is_busy=lambda: True, is_ready=lambda: False),
-        _pending_download=None,
         download_coord=SimpleNamespace(),
     )
 
@@ -123,7 +122,7 @@ def test_toggle_pending_marks_pot_wait_and_gated(qapp):
     url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
     fake = _toggle_fake(url)
     call_view(DownloadCoordinator, 'toggle_download', SimpleNamespace(win=fake))
-    assert fake._pending_download is not None
+    assert fake.state.download.pending is not None
     t = fake.task_manager.get_task("t1")
     assert t.pot_wait is True
     assert t.gated is True
@@ -141,11 +140,14 @@ def test_pot_fail_clears_pot_wait(qapp):
     tm.add_task(DownloadTask(url=url, task_id="t1", state=TaskState.READY),
                 auto_start=False)
     tm.get_task("t1").pot_wait = True
+    from minint.control.state import AppState
+
     fake = SimpleNamespace(
-        _pending_download=([SimpleNamespace(url=url)], "auto", "auto"),
+        state=AppState(),
         task_manager=tm,
         _pot_manager=SimpleNamespace(is_ready=lambda: False),
     )
+    fake.state.download.pending = ([SimpleNamespace(url=url)], "auto", "auto")
     import types
 
     from minint.control.startup_coordinator import StartupCoordinator

@@ -97,7 +97,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         win = self.win
         info = info or {}
         platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
-        if platform_tag != "YT" or (getattr(win, "extracted_data", {}) or {}).get("is_playlist"):
+        if platform_tag != "YT" or (getattr(win.state.analysis, "extracted", {}) or {}).get("is_playlist"):
             return
         needs_pot = _needs_pot(info)
         age_limit = info.get("age_limit") or 0
@@ -152,9 +152,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         base_cleaned = strip_playlist_context(base)
         if not base or (base != url and base_cleaned != cleaned):
             return False
-        if getattr(win, "_analysis_failed", False):
+        if getattr(win.state.analysis, "failed", False):
             return False
-        data = getattr(win, "extracted_data", None) or {}
+        data = getattr(win.state.analysis, "extracted", None) or {}
         if not isinstance(data, dict):
             return False
         has_info = bool(data.get("info"))
@@ -217,7 +217,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         if not ok:
             return
 
-        data = win.extracted_data or {}
+        data = win.state.analysis.extracted or {}
         info = data.get("info") or {}
         from minint.media.variant import split_variant_dicts
 
@@ -375,9 +375,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         if self.is_url_analyzed(url):
             return
         # [GATE-SPAWN] 입력 게이트는 spawn_analyzer가 단독 소유 — 여기 중복 금지.
-        win._live_session_stats = {"partial_saved": 0, "fail": 0, "success": 0}
-        win.extracted_data = {"info": None, "variants": []}
-        win._analysis_failed = False
+        win.state.download.live_stats = {"partial_saved": 0, "fail": 0, "success": 0}
+        win.state.analysis.extracted = {"info": None, "variants": []}
+        win.state.analysis.failed = False
         # [v3.12.8 BUG-1] 분석 단일 진입점.
         # run_analysis는 명시 경로(Enter·returnPressed·재시도)에서만 불린다.
         # 타이핑 자동 분석은 폐지 — 진행 중인 분석을 다시 시작하지 않도록
@@ -469,7 +469,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         #   새 분석을 시작한다. 이전 결과는 지우지 않는다 — 로그이니까.
         #   'analyzing...'은 is_status라 결과 줄에 자연히 덮여 쓰인다.
         win._arm_analysis_watchdog()
-        win._analysis_seq += 1
+        win.state.analysis.seq += 1
         tasks = []
         # [v4.0.0 TaskCard] 분석 진입 시 TaskManager에 태스크 등록 및 TaskListView 카드 표출
         if hasattr(win, "enqueue_urls_to_task_manager"):
@@ -532,7 +532,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         플리 출처 아니면 빈 dict (폴더 없음).
         """
         win = self.win
-        data = getattr(win, "extracted_data", None) or {}
+        data = getattr(win.state.analysis, "extracted", None) or {}
         if not data.get("is_playlist"):
             return {}
         title = str(data.get("title") or "").strip()
@@ -579,7 +579,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         urls = saved.get("download_urls") or saved.get("urls") or []
         if not urls:
             return None
-        if saved.get("seq") != getattr(win, "_extracted_seq", 0):
+        if saved.get("seq") != getattr(win.state.analysis, "extracted_seq", 0):
             return None
         try:
             current = win.action_bar.url_input.text().strip()
@@ -619,9 +619,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             return
         win._disarm_analysis_watchdog()
         win.ctrl._set_analyzing(False)
-        win._analysis_failed = True
-        win.extracted_data = {"info": None, "variants": []}
-        win._extracted_seq = getattr(win, "_analysis_seq", 0)
+        win.state.analysis.failed = True
+        win.state.analysis.extracted = {"info": None, "variants": []}
+        win.state.analysis.extracted_seq = getattr(win.state.analysis, "seq", 0)
 
         # [안내 전용 — 카드 없음] 재시도 버튼이 무의미한 입력·상태
         # 오류(GUIDANCE_ONLY_CODES)는 FAILED 카드를 남기지 않는다.
@@ -751,10 +751,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         win._disarm_analysis_watchdog()
         win.ctrl._set_analyzing(False)
         # [v3.12.8 BUG-3] 성공했으므로 실패 게이트를 해제한다.
-        win._analysis_failed = False
+        win.state.analysis.failed = False
         win._last_guidance_key = None  # E-2 부분 — 새 결과는 억제 키 리셋
-        win.extracted_data = data
-        win._extracted_seq = getattr(win, "_analysis_seq", 0)
+        win.state.analysis.extracted = data
+        win.state.analysis.extracted_seq = getattr(win.state.analysis, "seq", 0)
         # [v3.13.0 BUG-11/12] 마감 라인이 'analyzing ...' 상태 줄을 덮어쓴다.
         #
         # [근본] POT 게이트 진단(is_status=True)이 analyzing 자리를 선점해
@@ -773,7 +773,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             # ENTRY 표는 자동 전개하지 않는다 (58줄 덤프 대신 카드가 표지다).
             # 멤버 선택은 카드 [lst]/Select에서 연다. formats intent 보류는
             # 여기서 해소한다 (목록에 포맷 표는 없다).
-            win._pick_pending = False
+            win.state.analysis.pick_requested = False
             if hasattr(win, "task_manager"):
                 url = getattr(win, "base_anim_url", "") or win.action_bar.url_input.text().strip()
                 info = data.get("info") or {}
@@ -887,8 +887,8 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                             win.task_logs.adopt(_old, f"batch:{bid}")
             win.update_ui_state()
             return
-        if getattr(win, "_pick_pending", False):
-            win._pick_pending = False
+        if getattr(win.state.analysis, "pick_requested", False):
+            win.state.analysis.pick_requested = False
             win._pick_ctrl._open_pick(data)
             win.update_ui_state()
             return

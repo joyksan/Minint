@@ -53,7 +53,7 @@ class PickSpecMixin:
         ctrl = getattr(win, "_format_picker_controller", None)
         if ctrl is None:
             return
-        if getattr(ctrl, "_data_seq", None) != getattr(win, "_extracted_seq", None):
+        if getattr(ctrl, "_data_seq", None) != getattr(win.state.analysis, "extracted_seq", None):
             return
         with guard(Boundary.UI_SLOT, "pick_spec._refresh_pick_spec:61"):
             platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
@@ -77,7 +77,7 @@ class PickSpecMixin:
         첫 번째(옛 세대) 카드를 덮었다. 세대 접미사로 현 세대만 갱신된다.
         """
         win = self.win
-        return f"analysis-stream-spec-{getattr(win, '_extracted_seq', 0) or 0}"
+        return f"analysis-stream-spec-{getattr(win.state.analysis, 'extracted_seq', 0) or 0}"
 
 
     def _replace_analysis_stream_spec(self, v_id: str, a_id: str, platform_tag: str) -> None:
@@ -89,7 +89,7 @@ class PickSpecMixin:
         시각 반영은 태스크 카드(_sync_pick_ids_to_tasks)가 맡는다.
         ENTRY 확정 요약줄이 같은 슬롯을 재사용하므로 replace 시도는 둔다.
         """
-        data = win.extracted_data or {}
+        data = win.state.analysis.extracted or {}
         info = data.get("info") or {}
         from minint.media.variant import split_variant_dicts
 

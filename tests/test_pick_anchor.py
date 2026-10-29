@@ -130,7 +130,7 @@ class TestPickOpensUnderCard:
         qapp.processEvents()
         try:
             win.action_bar.url_input.setText(ta.url)
-            win._pick_targets = [ta.url]
+            win.state.analysis.pick_targets = [ta.url]
             call_view(win, '_show_pick_menu', {'variants': ta.variants})
             qapp.processEvents()
             doc = "\n".join(win.console.text_lines())
@@ -151,7 +151,7 @@ class TestTaskListsOpenWithoutSpawn:
         other = "https://youtu.be/zzz999YYY00"
         win.action_bar.url_input.setText(other)
         win.base_anim_url = other
-        win.extracted_data = {
+        win.state.analysis.extracted = {
             "info": {"title": "Other"},
             "variants": variants_from_lists([{"format_id": "999"}], []),
         }
@@ -490,7 +490,7 @@ class TestPickerHruleOverlay:
         qapp.processEvents()
         try:
             win.action_bar.url_input.setText(t.url)
-            win._pick_targets = [t.url]
+            win.state.analysis.pick_targets = [t.url]
             call_view(win, '_show_pick_menu', {'variants': t.variants})
             qapp.processEvents()
             assert win.console.view.picker_row_ids
@@ -520,7 +520,7 @@ class TestPickTargetsSurviveOpen:
         # 전역 분석 세대는 B (막 추가) — A는 옛 카드다.
         win.action_bar.url_input.setText(tb.url)
         win.base_anim_url = tb.url
-        win.extracted_data = {"info": {}, "v_list": [], "a_list": []}
+        win.state.analysis.extracted = {"info": {}, "v_list": [], "a_list": []}
         return ta, tb
 
     def test_targets_anchor_and_position(self, win, qapp) -> None:
@@ -530,7 +530,7 @@ class TestPickTargetsSurviveOpen:
         try:
             call_view(win, '_start_pick_flow', ta.url)
             qapp.processEvents()
-            assert win._pick_targets == [ta.url]
+            assert win.state.analysis.pick_targets == [ta.url]
             ctrl = win._format_picker_controller
             assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
             doc = "\n".join(win.console.text_lines())
@@ -728,7 +728,7 @@ class TestNestedConfirm:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {
+        win.state.analysis.extracted = {
             "info": {}, "expanded": dict(batch.expanded),
         }
         try:
@@ -755,7 +755,7 @@ class TestNestedConfirm:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {
+        win.state.analysis.extracted = {
             "info": {}, "expanded": dict(batch.expanded),
         }
         try:
@@ -774,14 +774,14 @@ class TestNestedConfirm:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {
+        win.state.analysis.extracted = {
             "info": {}, "expanded": dict(batch.expanded),
         }
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
             # 확정 사이 재분석이 전개표를 비워도 표 출처로 펼친다.
-            win.extracted_data = {"info": {}, "expanded": {}}
+            win.state.analysis.extracted = {"info": {}, "expanded": {}}
             ctrl = win._format_picker_controller
             ctrl.toggle_index(1)
             ctrl.on_enter()
@@ -811,7 +811,7 @@ class TestSavToggle:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {"info": {}, "expanded": {}}
+        win.state.analysis.extracted = {"info": {}, "expanded": {}}
         try:
             assert "E | X" in "\n".join(win.console.text_lines())
             win._on_batch_action("select", bid)
@@ -939,7 +939,7 @@ class TestOrphanSweep:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {"info": {}, "expanded": {}}
+        win.state.analysis.extracted = {"info": {}, "expanded": {}}
         return batch, bid, url1, url2
 
     def test_confirm_writes_no_spec_line(self, win, qapp) -> None:
@@ -962,7 +962,7 @@ class TestOrphanSweep:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {"info": {}, "expanded": dict(batch.expanded)}
+        win.state.analysis.extracted = {"info": {}, "expanded": dict(batch.expanded)}
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
@@ -986,7 +986,7 @@ class TestOrphanSweep:
         seed_task_card(win.console, t)
         qapp.processEvents()
         try:
-            win._pick_targets = [t.url]
+            win.state.analysis.pick_targets = [t.url]
             win.base_anim_url = t.url
             win._on_card_action_requested("options", t.task_id)
             qapp.processEvents()
@@ -1234,7 +1234,7 @@ class TestGridRunSpan:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = batch.source_url
-        win.extracted_data = {"info": {}, "expanded": {}}
+        win.state.analysis.extracted = {"info": {}, "expanded": {}}
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
@@ -1300,7 +1300,7 @@ class TestBatchStartAdopts:
         batch = win.task_manager.get_batch(bid)
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
-        win.extracted_data = {"info": {}}
+        win.state.analysis.extracted = {"info": {}}
         monkeypatch.setattr(
             win.download_coord, "_attach_live_info", lambda targets: targets
         )
@@ -1455,7 +1455,7 @@ class TestPickerRevealFromTop:
             win.console.append(f"filler log line {i:03d}")
         qapp.processEvents()
         try:
-            win._pick_targets = [t]
+            win.state.analysis.pick_targets = [t]
             win.base_anim_url = t.url
             win._on_card_action_requested("options", t.task_id)
             QTest.qWait(80)

@@ -78,18 +78,19 @@ class _FakeMain:
         self.url_input = _FakeInput(url)
         self.action_bar = SimpleNamespace(url_input=self.url_input)
         self.console = _FakeConsole()
-        self.extracted_data = {
+        self.state = AppState()
+        self.state.analysis.extracted = {
             "info": {"age_limit": 0, "availability": "public", "is_live": False},
             "variants": variants_from_lists([], []),
             "yt_client": "auto",
         }
         self.cfg = {}
         self.started = []
-        self._pending_download = None
-        self._pick_pending = False
-        self._pick_targets = []
-        self._analysis_seq = 0
-        self._extracted_seq = 0
+        self.state.download.pending = None
+        self.state.analysis.pick_requested = False
+        self.state.analysis.pick_targets = []
+        self.state.analysis.seq = 0
+        self.state.analysis.extracted_seq = 0
         self._last_input_len = 0
         self.analyze_timer = SimpleNamespace(stop=lambda: None)
         # [Followup-3/5/6] gate 워치독·deps FAIL·봇 체크 재시도 계약 대역
@@ -280,8 +281,8 @@ def _pick_data():
 def test_pick_flow_not_shadowed_by_analyzing():
     """딥 분석(포맷 고르기)에서 analyzing 해제로 PICKING 상태가 정상 활성화."""
     m = _FakeMain()
-    m._pick_pending = True
-    m._pick_targets = ["https://youtu.be/abcDEFghijk"]
+    m.state.analysis.pick_requested = True
+    m.state.analysis.pick_targets = ["https://youtu.be/abcDEFghijk"]
     m.ctrl._set_analyzing(True)
 
     m.on_analyze_success(_pick_data())
@@ -294,8 +295,8 @@ def test_pick_flow_not_shadowed_by_analyzing():
 def test_replace_targets_current_generation_only():
     """세대별 ID — replace가 옛 세대 카드를 덮지 않는다."""
     m = _FakeMain()
-    m.extracted_data = _pick_data()
-    m._extracted_seq = 2
+    m.state.analysis.extracted = _pick_data()
+    m.state.analysis.extracted_seq = 2
     calls = []
     m.console.replace_component = lambda cid, msg, **kw: calls.append(cid) or True
     call_view(m, '_replace_analysis_stream_spec', '137', '', 'YT')
@@ -307,11 +308,11 @@ def test_duplicate_result_after_completion_is_dropped():
     m = _FakeMain()
     m.ctrl._set_analyzing(True)
     m.on_analyze_success(_public_data())
-    snapshot = m.extracted_data
+    snapshot = m.state.analysis.extracted
 
     # 같은 분석의 이중 emit (유령 시그널) — analyzing이 False여야 stale로 폐기.
     m.on_analyze_success(_public_data())
-    assert m.extracted_data is snapshot
+    assert m.state.analysis.extracted is snapshot
 
 
 def test_on_url_changed_clear_uses_controller_abandon():
@@ -333,7 +334,7 @@ def test_on_url_changed_clear_uses_controller_abandon():
     assert m.console.cleared == 1
     assert m.ctrl.worker_analyze is None
     assert m.ctrl.analyzing is False
-    assert m.extracted_data["info"] is None
+    assert m.state.analysis.extracted["info"] is None
     assert m._analysis_watchdog_active is False
 
 
@@ -353,7 +354,7 @@ def test_escape_disarms_analysis_watchdog():
 def test_refresh_skips_foreign_generation():
     """세대 혼합 방지 — 표 세대와 카드 세대가 다르면 카드 갱신 스킵."""
     m = _FakeMain()
-    m._pick_pending = True
+    m.state.analysis.pick_requested = True
     m.ctrl._set_analyzing(True)
     m.on_analyze_success(_pick_data())
     ctrl = m._format_picker_controller
@@ -365,7 +366,7 @@ def test_refresh_skips_foreign_generation():
     m.console.replace_component = lambda cid, msg, **kw: replaced.append(cid) or True
     try:
         # 새 세대 분석 도착 (카드만 갱신, 표는 rebuild 경로가 따로 담당)
-        m._extracted_seq = old_seq + 1
+        m.state.analysis.extracted_seq = old_seq + 1
         call_view(m, '_refresh_pick_spec')
     finally:
         m.console.replace_component = orig
@@ -375,7 +376,7 @@ def test_refresh_skips_foreign_generation():
 def test_open_table_rebuilds_on_newer_generation():
     """표가 떠 있는 채 새 분석이 오면 표 데이터를 새 세대로 갈아끼운다."""
     m = _FakeMain()
-    m._pick_pending = True
+    m.state.analysis.pick_requested = True
     m.ctrl._set_analyzing(True)
     m.on_analyze_success(_pick_data())
     ctrl = m._format_picker_controller
@@ -390,13 +391,13 @@ def test_open_table_rebuilds_on_newer_generation():
     ], [])
     m.on_analyze_success(data2)
     assert [r.id for r in ctrl.video_rows] == ["399"]
-    assert getattr(ctrl, "_data_seq", None) == m._extracted_seq
+    assert getattr(ctrl, "_data_seq", None) == m.state.analysis.extracted_seq
 
 
 def test_cache_hit_skipped_while_new_analysis_running(monkeypatch):
     """D1 세대 가드 — 새 분석 진행 중엔 옛 캐시로 표를 내지 않는다."""
     m = _FakeMain()
-    m.extracted_data = _pick_data()
+    m.state.analysis.extracted = _pick_data()
     m.base_anim_url = "https://youtu.be/abcDEFghijk"
     m.ctrl._set_analyzing(True)
     m._arm_analysis_watchdog = lambda: None
@@ -538,7 +539,7 @@ def test_toggle_download_chains_analysis_if_not_analyzed():
     """미분석 URL인 상태에서 Start(toggle_download) 호출 시 _start_download 대신 run_analysis 체이닝."""
     m = _FakeMain("https://youtu.be/abcDEFghijk")
     # 아직 분석되지 않음
-    m.extracted_data = {"info": None, "variants": []}
+    m.state.analysis.extracted = {"info": None, "variants": []}
     m.base_anim_url = ""
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
@@ -558,9 +559,9 @@ def test_toggle_download_chains_analysis_if_canceled():
     # ESC로 취소 실행
     main_module.MainWindow._esc_action(m)
 
-    assert m.extracted_data == {"info": None, "variants": []}
+    assert m.state.analysis.extracted == {"info": None, "variants": []}
     assert m.base_anim_url == ""
-    assert m._analysis_failed is False
+    assert m.state.analysis.failed is False
 
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
@@ -576,7 +577,7 @@ def test_toggle_download_proceeds_when_analyzed():
     """분석 완료된 정상 상태에서는 _start_download로 정상 진입."""
     m = _FakeMain("https://youtu.be/abcDEFghijk")
     # 이미 분석 완료 상태
-    m.extracted_data = _public_data()
+    m.state.analysis.extracted = _public_data()
     m.base_anim_url = "https://youtu.be/abcDEFghijk"
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
@@ -594,7 +595,7 @@ def test_url_clear_isolates_extracted_data_and_base_url():
 
     m.on_url_changed()
 
-    assert m.extracted_data == {"info": None, "variants": []}
+    assert m.state.analysis.extracted == {"info": None, "variants": []}
     assert m.base_anim_url == ""
 
 

@@ -33,7 +33,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
         # deep 재분석은 m3u8 간헐 hang + heartbeat 연장으로 "analyzing formats..."
         # 영구 정지를 만들었다(20261007 리포트). HLS 변형은 표에서 빠진다.
-        data = getattr(self.win, "extracted_data", None) or {}
+        data = getattr(self.win.state.analysis, "extracted", None) or {}
         # [ENTRY] 플리·채널은 v/a 대신 entries로 진입 — 현 분석 맥락일 때만
         # (카드 O가 낡은 플리 데이터를 타면 엉뚱한 표가 열린다).
         if (data.get("is_playlist") and data.get("entries")
@@ -53,7 +53,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             except Exception:  # noqa: BLE001 — 매칭 실패 시 기존 경로
                 _t = None
             if _t is not None and getattr(_t, "variants", None):
-                self.win._pick_targets = [url]
+                self.win.state.analysis.pick_targets = [url]
                 self._open_pick({
                     "variants": list(_t.variants or []),
                     "info": dict(getattr(_t, "info", None) or {}),
@@ -64,15 +64,15 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             and data.get("variants")
             and not analyzing
         ):
-            self.win._pick_targets = [url]
+            self.win.state.analysis.pick_targets = [url]
             self._open_pick(data)
             return
-        self.win._pick_targets = [url]
+        self.win.state.analysis.pick_targets = [url]
         # [실측 수정 1] preflight를 먼저 — 실패 시 보류·워치독·RUN줄 없이
         # 조용히 돌아간다. 종전엔 보류가 남고 워치독이 만료 FAIL을 쐈다.
         if not self.win._preflight_deps_check():
             return
-        self.win._pick_pending = True
+        self.win.state.analysis.pick_requested = True
         platform_tag = self.win._platform_of_url(url) if hasattr(self.win, "_platform_of_url") else "YT"
         raw_log.raw(
             "anal",
@@ -86,7 +86,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             to_tui=True,
         )
         self.win._arm_analysis_watchdog()
-        self.win._analysis_seq += 1
+        self.win.state.analysis.seq += 1
         _tm = getattr(self.win, "task_manager", None)
         self.win.ctrl.spawn_analyzer(
             url, self.win.cfg,
@@ -104,12 +104,12 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         분석 URL)로 간다.
         """
         try:
-            _saved_targets = list(getattr(self.win, "_pick_targets", None) or [])
+            _saved_targets = list(getattr(self.win.state.analysis, "pick_targets", None) or [])
         except Exception:  # noqa: BLE001 — 저장 실패 시 빈손
             _saved_targets = []
         self._close_pick()
         if _saved_targets:
-            self.win._pick_targets = _saved_targets
+            self.win.state.analysis.pick_targets = _saved_targets
         self._show_pick_menu(data)
 
     def _close_pick(self) -> None:
@@ -133,8 +133,8 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 _view.picker_row_ids = None
         self._clear_pick_key_handler()
         self.win.ctrl._set_picking(False)
-        self.win._pick_pending = False
-        self.win._pick_targets = []
+        self.win.state.analysis.pick_requested = False
+        self.win.state.analysis.pick_targets = []
         # [sav 복원] 닫힌 표의 소유 카드 6슬롯을 [lst]로 되돌린다.
         # 단일 카드 [sav]도 [fmt]로 되돌린다.
         with guard(Boundary.UI_SLOT, "pick_controller._close_pick:145"):
@@ -215,7 +215,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
     def _pick_anchor_id(self, line: int = 4) -> str | None:
         """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
         try:
-            targets = getattr(self.win, "_pick_targets", None) or []
+            targets = getattr(self.win.state.analysis, "pick_targets", None) or []
             first = getattr(targets[0], "url", targets[0]) if targets else ""
             t = self._task_matching_url(str(first or "")) if first else None
             if t is None:
@@ -275,7 +275,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         if audio_only and platform_tag == "YOUTUBE":
             # [A-3] 판정 기준은 표의 대상 URL — 전역 분석 URL이 아닐 수 있다
             # (카드 목록 우선 오픈 시 다른 세대 URL이다).
-            _kind_targets = getattr(self.win, "_pick_targets", None) or []
+            _kind_targets = getattr(self.win.state.analysis, "pick_targets", None) or []
             _kind_first = getattr(_kind_targets[0], "url", _kind_targets[0]) if _kind_targets else ""
             kind = _media_kind_for_display(
                 str(_kind_first or "") or self.win.base_anim_url or "",
@@ -314,7 +314,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         self.win._format_picker_controller = ctrl
         # [세대 각인] 이 표가 어느 분석 세대 것인지 기록 — 카드·선택 혼합 방지.
         with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:333"):
-            ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
+            ctrl._data_seq = getattr(self.win.state.analysis, "extracted_seq", 0)
         self._install_pick_devices(ctrl)
         # [sav 표시] 단일 카드 [fmt]면 5슬롯을 [sav]로 — 닫힐 때 복원한다.
         with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:339"):
@@ -475,7 +475,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         선두 포맷으로 그린다.
         """
         win = self.win
-        data = getattr(win, "extracted_data", None) or {}
+        data = getattr(win.state.analysis, "extracted", None) or {}
         from minint.media.variant import split_variant_dicts
 
         v_rows, a_rows = split_variant_dicts(data.get("variants"))
@@ -656,7 +656,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
 
     def _pick_first_url(self) -> str:
         """픽 대상 선두 URL — _pick_targets 우선, 없으면 현 분석/입력 URL."""
-        targets = getattr(self.win, "_pick_targets", None) or []
+        targets = getattr(self.win.state.analysis, "pick_targets", None) or []
         if targets:
             first = getattr(targets[0], "url", targets[0])
             if first:
@@ -677,7 +677,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             if callable(pick_first):
                 first_url = pick_first()
             else:  # 최소 계약 테스트용 SimpleNamespace 호환 — 타깃 직접 해석
-                targets = getattr(self.win, "_pick_targets", None) or []
+                targets = getattr(self.win.state.analysis, "pick_targets", None) or []
                 if targets:
                     first_url = str(getattr(targets[0], "url", targets[0]) or "")
         if not first_url or not hasattr(self.win, "task_manager"):
@@ -784,7 +784,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         return (pick.get("v") or "auto", pick.get("a") or "auto")
 
     def _on_format_confirmed(self, v_id: str, a_id: str) -> None:
-        targets = getattr(self.win, "_pick_targets", None)
+        targets = getattr(self.win.state.analysis, "pick_targets", None)
         if not targets and hasattr(self.win, "action_bar"):
             url = self.win.action_bar.url_input.text().strip()
             if url:

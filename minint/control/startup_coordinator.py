@@ -598,11 +598,11 @@ class StartupCoordinator(QObject):
         if ok and win._ensure_gate_state().pot_retry.pending:
             win._run_pending_retry()
             return
-        pending = getattr(win, "_pending_download", None)
+        pending = getattr(win.state.download, "pending", None)
         if pending is None or not ok or not win._pot_manager.is_ready():
             return
         # 보류 소비를 먼저 — 아래 분기에서 복귀해도 이중 발화하지 않는다.
-        win._pending_download = None
+        win.state.download.pending = None
         if getattr(getattr(win, "ctrl", None), "running", False):
             # [이중 기동 차단 — 실측] 대기 중 수동 시작이면 보류분은 폐기한다.
             # 현재 다운로드가 우선이고, 옛 타겟 발화는 좀비 워커를 낳는다.

@@ -95,12 +95,12 @@ def test_pot_pending_dropped_while_running(qapp):
     win = _win(main_module)
     try:
         win.ctrl.begin_download()
-        win._pending_download = (["https://youtu.be/aaa"], "auto", "auto")
+        win.state.download.pending = (["https://youtu.be/aaa"], "auto", "auto")
         win._pot_manager.is_ready = lambda: True
         with patch.object(win.download_coord, "_start_download") as start:
             win._on_pot_finished(True, "ready")
             assert start.call_count == 0, "실행 중 보류 발화 — 이중 워커"
-        assert win._pending_download is None
+        assert win.state.download.pending is None
     finally:
         win.hide()
         win.deleteLater()
@@ -112,7 +112,7 @@ def test_pot_pending_fires_when_idle(qapp):
 
     win = _win(main_module)
     try:
-        win._pending_download = (["https://youtu.be/aaa"], "auto", "auto")
+        win.state.download.pending = (["https://youtu.be/aaa"], "auto", "auto")
         win._pot_manager.is_ready = lambda: True
         with patch.object(win.download_coord, "_start_download") as start:
             win._on_pot_finished(True, "ready")
@@ -131,14 +131,14 @@ def test_toggle_clears_stale_pending(qapp):
     try:
         url = "https://youtu.be/abcDEFghijk"
         win.action_bar.url_input.setText(url)
-        win.extracted_data = {"info": {"id": "abcDEFghijk", "title": "t"},
+        win.state.analysis.extracted = {"info": {"id": "abcDEFghijk", "title": "t"},
                               "v_list": [{"id": "1"}], "a_list": []}
         win.base_anim_url = url
-        win._pending_download = (["https://youtu.be/old"], "auto", "auto")
+        win.state.download.pending = (["https://youtu.be/old"], "auto", "auto")
         with patch.object(win.download_coord, "_start_download") as start:
             call_view(win, 'toggle_download')
             assert start.call_count == 1
-        assert win._pending_download is None, "stale 보류 잔류 — 이중 발화 가능"
+        assert win.state.download.pending is None, "stale 보류 잔류 — 이중 발화 가능"
     finally:
         win.hide()
         win.deleteLater()
@@ -151,10 +151,10 @@ def test_url_clear_drops_pending(qapp):
     win = _win(main_module)
     try:
         win.action_bar.url_input.setText("https://youtu.be/aaa")
-        win._pending_download = (["https://youtu.be/aaa"], "auto", "auto")
+        win.state.download.pending = (["https://youtu.be/aaa"], "auto", "auto")
         win.action_bar.url_input.setText("")
         win.on_url_changed()
-        assert win._pending_download is None
+        assert win.state.download.pending is None
     finally:
         win.hide()
         win.deleteLater()

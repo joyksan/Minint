@@ -172,7 +172,7 @@ class EntryFlowMixin:
                 self._close_pick()
             else:
                 ctrl.update_data(variants=data.get("variants"))
-                ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
+                ctrl._data_seq = getattr(self.win.state.analysis, "extracted_seq", 0)
 
 
     def _open_entry(self, data) -> None:
@@ -295,7 +295,7 @@ class EntryFlowMixin:
         # [P10] 플리 행 시간 — 전개 멤버 합. 가져온 데이터 버리면 낭비.
         # 전달 payload 우선, 없으면 저장 분석분 (배치 표는 url 매칭이라 stale 무해).
         expanded = (data.get("expanded")
-                    or ((getattr(self.win, "extracted_data", None) or {})
+                    or ((getattr(self.win.state.analysis, "extracted", None) or {})
                         .get("expanded")) or {})
         built = []
         for e in raw_entries:
@@ -383,7 +383,7 @@ class EntryFlowMixin:
             ctrl._anchor_component_id = _anchor
             ctrl._reveal_component_id = _reveal
         with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:408"):
-            ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
+            ctrl._data_seq = getattr(self.win.state.analysis, "extracted_seq", 0)
         self._install_pick_devices(ctrl)
         ctrl.render_to_console()
         # [픽셀선] ENTRY 구분선 실선 기하 전달 (렌더 뒤 — row_ids 기록 후).
@@ -457,7 +457,7 @@ class EntryFlowMixin:
             if not urls:
                 return
             _exp = (dict(getattr(ctrl, "_expanded", None) or {})
-                    or ((getattr(self.win, "extracted_data", None) or {})
+                    or ((getattr(self.win.state.analysis, "extracted", None) or {})
                         .get("expanded")) or {})
             durls: list = []
             for e in sel:
@@ -517,7 +517,7 @@ class EntryFlowMixin:
         # [표 출처 우선] 표를 만들 때 쓴 전개표가 진실 — 확정 사이
         # extracted_data가 바뀌어도(재분석 등) 선택이 증발하지 않는다.
         _exp = (dict(getattr(ctrl, "_expanded", None) or {})
-                or ((getattr(self.win, "extracted_data", None) or {})
+                or ((getattr(self.win.state.analysis, "extracted", None) or {})
                     .get("expanded")) or {})
         durls = []
         for e in (entries or []):
@@ -548,7 +548,7 @@ class EntryFlowMixin:
             except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
                 _source = getattr(self.win, "base_anim_url", "")
             self.win._confirmed_entries = {
-                "seq": getattr(self.win, "_extracted_seq", 0),
+                "seq": getattr(self.win.state.analysis, "extracted_seq", 0),
                 "source": _source,
                 "urls": urls,
                 "download_urls": durls,

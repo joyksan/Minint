@@ -70,11 +70,11 @@ class MainWindowInputMixin:
 
         if not text:
             self._last_input_len = 0
-            self.extracted_data = {"info": None, "variants": []}
+            self.state.analysis.extracted = {"info": None, "variants": []}
             self.base_anim_url = ""
-            self._analysis_failed = False
+            self.state.analysis.failed = False
             # [보류 stale 제거] 입력이 비면 POT 보류분은 무효 — 엉뚱한 URL 발화 방지.
-            self._pending_download = None
+            self.state.download.pending = None
             self._disarm_analysis_watchdog()
             self.ctrl.abandon_analysis()
             self.console.clear_status_line()

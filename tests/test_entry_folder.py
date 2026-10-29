@@ -1,6 +1,7 @@
 """ENTRY-6 — 플리 폴더 감싸기 + 인덱스 prefix (결정 13·14)."""
 from types import SimpleNamespace
 
+from minint.control.state import AnalysisState, AppState
 from tests.support import call_view
 
 
@@ -97,14 +98,14 @@ def test_confirmed_context_maps_top_level_order():
 
 
     fake = _attach_coord(SimpleNamespace(
-        extracted_data={
+        state=AppState(analysis=AnalysisState(extracted={
             "is_playlist": True,
             "title": "NB Page",
             "entries": [
                 {"title": "a", "url": "https://youtu.be/a"},
                 {"title": "b", "url": "https://youtu.be/b"},
             ],
-        },
+        })),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/page")),
         base_anim_url="",
@@ -121,7 +122,7 @@ def test_confirmed_context_reverse_lookup_nested():
 
 
     fake = _attach_coord(SimpleNamespace(
-        extracted_data={
+        state=AppState(analysis=AnalysisState(extracted={
             "is_playlist": True,
             "title": "Releases",
             "entries": [
@@ -132,7 +133,7 @@ def test_confirmed_context_reverse_lookup_nested():
                 {"title": "v1", "url": "https://youtu.be/v1"},
                 {"title": "v2", "url": "https://youtu.be/v2"},
             ]},
-        },
+        })),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",
@@ -148,7 +149,7 @@ def test_confirmed_context_empty_without_playlist():
     from types import SimpleNamespace
 
 
-    fake = _attach_coord(SimpleNamespace(extracted_data={"is_playlist": False}))
+    fake = _attach_coord(SimpleNamespace(state=AppState(analysis=AnalysisState(extracted={"is_playlist": False}))))
     assert call_view(fake, '_confirmed_playlist_context', ['https://youtu.be/a']) == {}
 
 
@@ -158,11 +159,11 @@ def test_wrap_confirmed_targets_preserves_metadata():
 
 
     fake = _attach_coord(SimpleNamespace(
-        extracted_data={
+        state=AppState(analysis=AnalysisState(extracted={
             "is_playlist": True,
             "title": "NB",
             "entries": [{"title": "a", "url": "https://youtu.be/a"}],
-        },
+        })),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/page")),
         base_anim_url="",
@@ -201,7 +202,7 @@ def test_confirmed_context_nested_carries_page():
 
 
     fake = _attach_coord(SimpleNamespace(
-        extracted_data={
+        state=AppState(analysis=AnalysisState(extracted={
             "is_playlist": True,
             "title": "NB Page",
             "entries": [
@@ -211,7 +212,7 @@ def test_confirmed_context_nested_carries_page():
             "expanded": {"https://www.youtube.com/playlist?list=x": [
                 {"title": "v1", "url": "https://youtu.be/v1"},
             ]},
-        },
+        })),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",

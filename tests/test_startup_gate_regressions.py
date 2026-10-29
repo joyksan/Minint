@@ -21,6 +21,7 @@ from PySide6.QtCore import QCoreApplication
 
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
+from minint.control.state import AppState
 from minint.media.variant import variants_from_lists
 from minint.workers.updater import UpdateWorker
 from tests.support import call_view
@@ -161,9 +162,8 @@ class _DlFake:
 
         self._pick_ctrl = PickController(self)
         self.download_coord = DownloadCoordinator(self)
-        from minint.control.state import AppState
-
-        self.ctrl = MediaController(self, AppState())
+        self.state = AppState()
+        self.ctrl = MediaController(self, self.state)
         self._startup_completed = True
         self._pot_manager = SimpleNamespace(
             is_busy=lambda: True,
@@ -173,12 +173,12 @@ class _DlFake:
         )
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
         self.action_bar = SimpleNamespace(url_input=self.url_input)
-        self.extracted_data = {
+        self.state.analysis.extracted = {
             "info": {"age_limit": 19, "availability": "needs_auth", "is_live": False},
             "variants": variants_from_lists([], []),
         }
         self.cfg = {"pick_format": False}
-        self._pending_download = None
+        self.state.download.pending = None
         self.logs = []
         self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
@@ -420,8 +420,8 @@ def test_toggle_download_queues_while_pot_busy():
     """프리웜 진행 중 ENTER는 큐잉 분기로 진입해 대기한다(사문 코드 부활 증명)."""
     fake = _DlFake()
     call_view(fake, 'toggle_download')
-    assert fake._pending_download is not None
-    assert fake._pending_download[1:] == ("auto", "auto")
+    assert fake.state.download.pending is not None
+    assert fake.state.download.pending[1:] == ("auto", "auto")
     assert any("queued" in line for line in fake.logs)
 
 
@@ -510,7 +510,8 @@ class _GateFake:
         self.url_input = _FakeInput(url)
         self.action_bar = SimpleNamespace(url_input=self.url_input)
         self._deps_failed = []
-        self._pending_download = None
+        self.state = AppState()
+        self.state.download.pending = None
         self._pot_retry_pending = False
         self._pot_retry_url = None
         self._pot_retry_done = set()
@@ -575,7 +576,7 @@ def test_gate_watchdog_cancels_pot_and_clears_queue(monkeypatch):
             f"{name}이 되살아났다 — 게이트 워치독은 이벤트(pot_finished)로 대체됐다"
         )
     fake = _GateFake(pot_busy=True)
-    fake._pending_download = (["https://youtu.be/x"], "auto", "auto")
+    fake.state.download.pending = (["https://youtu.be/x"], "auto", "auto")
     # 워치독이 없으므로 대기 큐는 pot_finished 경로에서만 정리된다.
     assert fake.canceled == []
 

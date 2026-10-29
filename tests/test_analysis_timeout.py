@@ -22,6 +22,7 @@ from PySide6.QtCore import QObject, Signal
 import minint.control.controller as controller_module
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
+from minint.control.state import AppState
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from tests.support import call_view
 
@@ -69,6 +70,7 @@ class _TimeoutFake:
         from minint.ui.pick_controller import PickController
 
         self._pick_ctrl = PickController(self)
+        self.state = AppState()
         self.abandoned = 0
         self.logs = []
         self.ui_updates = 0
@@ -223,6 +225,7 @@ class _ArmFake:
         from minint.ui.pick_controller import PickController
 
         self._pick_ctrl = PickController(self)
+        self.state = AppState()
         self.resets = []
         self.spawns = []
         self.cfg = {}
@@ -235,10 +238,10 @@ class _ArmFake:
         )
         self.ctrl._set_analyzing = lambda v: setattr(self.ctrl, "analyzing", v)
         self.base_anim_url = ""
-        self._pick_pending = False
-        self._pick_targets = []
-        self._analysis_seq = 0
-        self._extracted_seq = 0
+        self.state.analysis.pick_requested = False
+        self.state.analysis.pick_targets = []
+        self.state.analysis.seq = 0
+        self.state.analysis.extracted_seq = 0
         # [Task 4-2] ProvisioningState 마이그레이션이 읽을 수 있도록
         # property shadow 없이 원본 watchdog 인스턴스 먼저 저장한다.
         class _W:
@@ -430,8 +433,9 @@ class _EndFake:
         ctrl._set_picking = lambda v: setattr(ctrl, "picking", v)
         self.ctrl = ctrl
         self.url_input = _FakeInput("https://youtu.be/abcDEFghijk")
-        self.extracted_data = {"info": None, "variants": []}
-        self._pick_pending = False
+        self.state = AppState()
+        self.state.analysis.extracted = {"info": None, "variants": []}
+        self.state.analysis.pick_requested = False
         self._analysis_watchdog_active = True
         self._pot_retry_pending = False
         self._pot_retry_url = None
@@ -479,14 +483,14 @@ class _EndFake:
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
-        self.extracted_data = data
+        self.state.analysis.extracted = data
         self._ensure_pot_for_info(data.get("info"))
         if data.get("is_playlist"):
             self.stop_analysis_anim()
             self.update_ui_state()
             return
-        if getattr(self, "_pick_pending", False):
-            self._pick_pending = False
+        if getattr(self.state.analysis, "pick_requested", False):
+            self.state.analysis.pick_requested = False
             call_view(self, '_show_pick_menu', data)
             self.update_ui_state()
             return
@@ -498,9 +502,9 @@ class _EndFake:
             return
         self._disarm_analysis_watchdog()
         self.ctrl._set_analyzing(False)
-        self.extracted_data = {"info": None, "variants": []}
-        pick_pending = getattr(self, "_pick_pending", False)
-        self._pick_pending = False
+        self.state.analysis.extracted = {"info": None, "variants": []}
+        pick_pending = getattr(self.state.analysis, "pick_requested", False)
+        self.state.analysis.pick_requested = False
         if pick_pending:
             self.ctrl._set_picking(False)
         self.stop_analysis_anim(ok=False)
@@ -683,7 +687,7 @@ def test_late_bus_result_after_finished_is_processed(qapp):
                     "v_list": [], "a_list": [],
                 }))
                 assert win.ctrl.analyzing is False
-                assert win.extracted_data.get("title") == "pl"
+                assert win.state.analysis.extracted.get("title") == "pl"
                 # 렌더는 비동기(raw 디스패처 + QueuedConnection) — F12 감사까지 폴링.
                 import time
 

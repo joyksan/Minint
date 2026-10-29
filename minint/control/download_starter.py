@@ -152,10 +152,10 @@ class DownloadStarter:
 
         try:
             _info_live = ItemClassifier.resolve_live_state(
-                win.extracted_data.get("info") or {}) == "live"
+                win.state.analysis.extracted.get("info") or {}) == "live"
         except Exception:  # noqa: BLE001 — 판정 실패 시 기존 힌트만
             _info_live = bool(
-                (win.extracted_data.get("info") or {}).get("is_live"))
+                (win.state.analysis.extracted.get("info") or {}).get("is_live"))
         live_hint = len(targets) == 1 and bool(
             _info_live
             or getattr(targets[0], "kind", None) is ContentKind.LIVE
@@ -204,7 +204,7 @@ class DownloadStarter:
 
         if live_hint:
             _in_progress_msg = format_live_in_progress_msg(
-                win._live_session_stats, is_restarting=True
+                win.state.download.live_stats, is_restarting=True
             )
         else:
             _in_progress_msg = "downloading..."
@@ -305,14 +305,14 @@ class DownloadStarter:
             _key = None
 
         current_seq = (
-            int(getattr(win, "_analysis_seq", 0) or 0),
-            int(getattr(win, "_extracted_seq", 0) or 0),
+            int(getattr(win.state.analysis, "seq", 0) or 0),
+            int(getattr(win.state.analysis, "extracted_seq", 0) or 0),
         )
-        last_key = getattr(win, "_last_dl_key", None)
-        last_seq = getattr(win, "_last_dl_seq", None)
-        was_aborted = getattr(win, "_last_dl_aborted", False)
-        was_failed = getattr(win, "_last_dl_failed", False)
-        was_paused = getattr(win, "_last_dl_paused", False)
+        last_key = getattr(win.state.download, "last_key", None)
+        last_seq = getattr(win.state.download, "last_seq", None)
+        was_aborted = getattr(win.state.download, "last_aborted", False)
+        was_failed = getattr(win.state.download, "last_failed", False)
+        was_paused = getattr(win.state.download, "last_paused", False)
 
         is_same_batch = _is_same_batch(
             last_key, last_seq, was_aborted, was_failed, _key, current_seq,
@@ -325,22 +325,22 @@ class DownloadStarter:
                 if callable(_detach):
                     _detach()
             with guard(Boundary.NETWORK, "download_starter._start_download:342"):
-                if getattr(win, "_dl_epoch_used", False):
-                    win._dl_epoch = int(getattr(win, "_dl_epoch", 0) or 0) + 1
+                if getattr(win.state.download, "epoch_used", False):
+                    win.state.download.epoch = int(getattr(win.state.download, "epoch", 0) or 0) + 1
                 else:
-                    win._dl_epoch_used = True
-                win._last_dl_key = _key
-                win._last_dl_seq = current_seq
-                win._last_dl_aborted = False
-                win._last_dl_failed = False
-                win._last_dl_paused = False
+                    win.state.download.epoch_used = True
+                win.state.download.last_key = _key
+                win.state.download.last_seq = current_seq
+                win.state.download.last_aborted = False
+                win.state.download.last_failed = False
+                win.state.download.last_paused = False
         else:
-            win._last_dl_aborted = False
-            win._last_dl_failed = False
-            win._last_dl_paused = False
+            win.state.download.last_aborted = False
+            win.state.download.last_failed = False
+            win.state.download.last_paused = False
 
         try:
-            _epoch = int(getattr(win, "_dl_epoch", 0) or 0)
+            _epoch = int(getattr(win.state.download, "epoch", 0) or 0)
         except Exception:  # noqa: BLE001 — 판정 실패 시 0세대
             _epoch = 0
         win.ctrl.begin_download()
@@ -374,7 +374,7 @@ class DownloadStarter:
                 from minint.control.card_events import emit_card
 
                 try:
-                    _data = getattr(win, "extracted_data", None) or {}
+                    _data = getattr(win.state.analysis, "extracted", None) or {}
                     if _data.get("is_playlist") and str(_data.get("title") or ""):
                         _title = str(_data.get("title"))
                     else:
@@ -426,7 +426,7 @@ class DownloadStarter:
                     if started_task is not None
                     and getattr(started_task, "resolution", "") else None),
             audio_desc="",
-            live_session_stats=win._live_session_stats,
+            live_session_stats=win.state.download.live_stats,
         )
         # [TaskCard] 기동 시 카드 3줄 시드 — 배치는 부모 카드만 (단일 카드 중복 방지)
         if started_task is not None and _batch_id is None:

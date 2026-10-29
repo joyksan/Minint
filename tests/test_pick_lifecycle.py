@@ -6,6 +6,7 @@
   플래그가 전부 정리된다.
 - 재진입은 안전하다: 열린 채 열면 옛 표를 먼저 치운다.
 """
+from minint.control.state import AnalysisState, AppState
 from minint.media.variant import variants_from_lists
 from minint.ui.pick_controller import PickController
 from tests.support import call_view
@@ -13,8 +14,9 @@ from tests.support import call_view
 
 def _with_ctrl(fake):
     """fake win에 PickController 부착 (unbound MainWindow pick 호출용)."""
+    if not hasattr(fake, "state"):
+        fake.state = AppState()
     fake._pick_ctrl = PickController(fake)
-    return fake
     return fake
 
 
@@ -24,11 +26,11 @@ def _window(qapp):
     win = MainWindow()
     win._startup_completed = True
     win.base_anim_url = "https://youtu.be/abcDEFghijk"
-    win.extracted_data = {
+    win.state.analysis.extracted = {
         "info": {},
         "variants": variants_from_lists([{"id": "399", "format_id": "399", "height": 1080}], [{"id": "251", "format_id": "251"}]),
     }
-    win._extracted_seq = 1
+    win.state.analysis.extracted_seq = 1
     return win
 
 
@@ -59,7 +61,7 @@ def test_reentrant_open_replaces_single_table(qapp):
     removed = []
     orig_remove = first.remove_from_console
     first.remove_from_console = lambda: (removed.append(True), orig_remove())
-    call_view(win, '_open_pick', win.extracted_data)
+    call_view(win, '_open_pick', win.state.analysis.extracted)
     assert removed == [True], "옛 표가 콘솔에 잔류했다"
     assert win._format_picker_controller is not first
     assert win.get_current_app_state() == "PICKING"
@@ -72,6 +74,7 @@ def test_new_analysis_closes_table(qapp, monkeypatch):
     win.action_bar.url_input.setText("https://youtu.be/xyzXYZxyzx1")
     monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
     monkeypatch.setattr(win.ctrl, "spawn_analyzer", lambda *a, **k: None)
+    monkeypatch.setattr(win._pot_manager, "ensure_ready", lambda *a, **k: None)
     win.run_analysis()
     assert getattr(win, "_format_picker_controller", None) is None
 
@@ -93,9 +96,9 @@ def test_confirm_stores_pick_without_downloading():
 
 
     fake = SimpleNamespace(
-        _pick_targets=["https://chzzk.naver.com/video/1"],
+        state=AppState(analysis=AnalysisState(
+            pick_targets=["https://chzzk.naver.com/video/1"])),
         _platform_of_url=lambda: "CHZ",
-        extracted_data={},
         _replace_analysis_stream_spec=Mock(),
         update_ui_state=Mock(),
         _start_download=Mock(),

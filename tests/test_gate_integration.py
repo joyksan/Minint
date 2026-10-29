@@ -9,6 +9,7 @@ MainWindow 인스턴스 생성은 헤드리스 스모크 범위라, 여기서는
 from types import SimpleNamespace
 
 import minint.ui.main_window as main_module
+from minint.control.state import AppState
 from minint.foundation.diagnostics.log_event import LogEvent
 
 
@@ -18,7 +19,8 @@ class _FakeMain:
 
         from minint.control.startup_coordinator import StartupCoordinator
 
-        self._pending_download = None
+        self.state = AppState()
+        self.state.download.pending = None
         self._pot_manager = SimpleNamespace(is_ready=lambda: True)
         # [Seam G-4] pot_finished 본체는 coordinator — report 계열 없이 핸들러만 바인딩.
         self._startup_coord = SimpleNamespace()
@@ -61,24 +63,24 @@ class _FakeMain:
 
 def test_pending_download_resumed_on_pot_finished():
     m = _FakeMain()
-    m._pending_download = (["https://youtu.be/x"], "auto", "auto")
+    m.state.download.pending = (["https://youtu.be/x"], "auto", "auto")
     main_module.MainWindow._on_pot_finished(m, True, "ready")
     assert m.started == [(["https://youtu.be/x"], "auto", "auto")]
-    assert m._pending_download is None
+    assert m.state.download.pending is None
 
 
 def test_pending_download_not_resumed_when_not_ready():
     m = _FakeMain()
     m._pot_manager = SimpleNamespace(is_ready=lambda: False)
-    m._pending_download = (["https://youtu.be/x"], "auto", "auto")
+    m.state.download.pending = (["https://youtu.be/x"], "auto", "auto")
     main_module.MainWindow._on_pot_finished(m, True, "ready")
     assert m.started == []
-    assert m._pending_download is not None
+    assert m.state.download.pending is not None
 
 
 def test_pending_download_not_resumed_on_failure():
     m = _FakeMain()
-    m._pending_download = (["https://youtu.be/x"], "auto", "auto")
+    m.state.download.pending = (["https://youtu.be/x"], "auto", "auto")
     main_module.MainWindow._on_pot_finished(m, False, "failed")
     assert m.started == []
 

@@ -2,6 +2,7 @@
 
 from types import SimpleNamespace
 
+from minint.control.state import AppState
 from minint.pipeline import progress_emitter_service as pe
 
 
@@ -107,6 +108,7 @@ def test_abort_logs_once_on_repeat_press():
     )
     fake = SimpleNamespace(
         ctrl=fake_ctrl,
+        state=AppState(),
         _platform_of_url=lambda *a: "YT",
         append_concise_log=lambda *a, **k: (_ for _ in ()).throw(
             AssertionError("새 줄 금지")),

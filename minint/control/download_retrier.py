@@ -20,12 +20,12 @@ class DownloadRetrier:
     def _close_dl_batch(self) -> None:
         """배치 닫기 — ESC 등 명시적 종료 신호에서만 호출한다."""
         win = self._coord.win
-        win._last_dl_key = None
-        win._last_dl_seq = None
-        win._last_dl_aborted = False
-        win._last_dl_failed = False
-        win._last_dl_paused = False
-        win._pending_download = None
+        win.state.download.last_key = None
+        win.state.download.last_seq = None
+        win.state.download.last_aborted = False
+        win.state.download.last_failed = False
+        win.state.download.last_paused = False
+        win.state.download.pending = None
 
     # ── 자동 재시도 (봇차단 우아한 인계) ──────────────────────────
     def _waiting_batches(self) -> list:
@@ -125,7 +125,7 @@ class DownloadRetrier:
 
         win = self._coord.win
         scheduled: set = set()
-        if getattr(win, "_last_dl_aborted", False) or getattr(win, "_last_dl_paused", False):
+        if getattr(win.state.download, "last_aborted", False) or getattr(win.state.download, "last_paused", False):
             return scheduled
         tm = getattr(win, "task_manager", None)
         if tm is None:

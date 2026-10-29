@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from PySide6.QtCore import QObject, Signal
 
+from minint.control.state import AppState
 from minint.control.task_manager import TaskManager
 from minint.core.task_model import DownloadTask, TaskState
 from tests.support import call_view
@@ -677,7 +678,7 @@ def test_toggle_skips_download_for_carded_targets(qapp):
     started = []
     win = SimpleNamespace(
         task_manager=tm, console=console, cfg={"remove_duplicates": False},
-        extracted_data={}, _analysis_failed=False,
+        state=AppState(),
         get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
         analyze_coord=SimpleNamespace(
@@ -693,7 +694,6 @@ def test_toggle_skips_download_for_carded_targets(qapp):
         ),
         enqueue_urls_to_task_manager=lambda urls: [],
         _is_url_analyzed=lambda u: True,
-        _pending_download=None,
         _start_download=lambda *a: started.append(a),
         update_ui_state=lambda: None,
     )
@@ -736,7 +736,7 @@ def test_enqueue_archive_skips_collapse_to_one_line(tmp_path, monkeypatch, qapp)
         win = SimpleNamespace(
             task_manager=TaskManager(max_concurrent=1),
             cfg={"download_path": str(d)},
-            extracted_data=None, base_anim_url="",
+            state=AppState(), base_anim_url="",
         )
         out = enqueue_urls_to_task_manager(win, [
             "https://www.youtube.com/watch?v=Rd78fHWs1j8",

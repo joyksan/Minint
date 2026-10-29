@@ -30,7 +30,7 @@ def _win(main_module):
     with patch.object(main_module.MainWindow, "_start_update_check",
                        lambda self: None):
         win = main_module.MainWindow()
-    win.extracted_data = {"info": _live_info()}
+    win.state.analysis.extracted = {"info": _live_info()}
     return win
 
 
@@ -62,7 +62,7 @@ def test_chzzk_live_attaches_info(qapp):
     chzzk_url = "https://chzzk.naver.com/live/456def"
     with patch.object(main_module.MainWindow, "_start_update_check", lambda self: None):
         win = main_module.MainWindow()
-    win.extracted_data = {
+    win.state.analysis.extracted = {
         "info": {
             "live_id": "456def",
             "title": "chzzk live",
@@ -89,7 +89,7 @@ def test_vod_passthrough(qapp):
     import minint.ui.main_window as main_module
 
     win = _win(main_module)
-    win.extracted_data = {"info": _vod_info()}
+    win.state.analysis.extracted = {"info": _vod_info()}
     try:
         got = []
         with patch.object(win.ctrl, "spawn_worker",
@@ -109,7 +109,7 @@ def test_stale_info_passthrough(qapp):
     win = _win(main_module)
     stale = _live_info()
     stale["id"] = "OTHER1234567"
-    win.extracted_data = {"info": stale}
+    win.state.analysis.extracted = {"info": stale}
     try:
         got = []
         with patch.object(win.ctrl, "spawn_worker",

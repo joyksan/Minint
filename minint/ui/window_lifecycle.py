@@ -255,7 +255,7 @@ class MainWindowLifecycleMixin:
                 _ctx = getattr(_w, "_ctx", None) if _w is not None else None
                 _tmp = (getattr(_ctx, "_last_tmpfile", None)
                         if _ctx is not None else None)
-                if getattr(self, "_last_dl_key", None) is None:
+                if getattr(self.state.download, "last_key", None) is None:
                     _tmp = None
                 _cleanup.cleanup_download_tmps(
                     (self.cfg or {}).get("download_path") or "", _tmp)

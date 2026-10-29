@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from minint.control.state import AppState, DownloadState
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_emitter_service import emit_component
 from minint.foundation.diagnostics.log_event import LogEvent
@@ -23,7 +24,7 @@ def test_retired_slot_ticks_dropped_from_tui():
         return LogEvent(stage="DL", status="RUN", scope="YT", msg="x",
                         component_id=cid, is_progress=True)
 
-    cur = SimpleNamespace(console=_Console(), _dl_epoch=3)
+    cur = SimpleNamespace(console=_Console(), state=AppState(download=DownloadState(epoch=3)))
     lm.render_concise(cur, _ev("dl_progress#1"))
     lm.render_concise(cur, _ev("batch-result#2"))
     assert cur.console.appended == []
@@ -31,7 +32,7 @@ def test_retired_slot_ticks_dropped_from_tui():
     lm.render_concise(cur, _ev("dl_progress#3"))
     lm.render_concise(cur, _ev("analysis-stream-spec-2"))
     assert len(cur.console.appended) == 2
-    unknown = SimpleNamespace(console=_Console())
+    unknown = SimpleNamespace(console=_Console(), state=AppState())
     lm.render_concise(unknown, _ev("dl_progress#1"))
     assert len(unknown.console.appended) == 1
 

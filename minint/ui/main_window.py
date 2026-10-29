@@ -93,28 +93,6 @@ CONFIG_DIR = config.CONFIG_DIR
 CONFIG_FILE = config.CONFIG_FILE
 ICON_PATH = config.ICON_PATH
 
-# P2-3/P2-4 이행용 — 창 속성 이름을 AppState 도메인 필드로 연결한다.
-# 실제 소유자는 state이며, 이 표는 P6-1에서 삭제한다.
-_STATE_FIELDS = {
-    "extracted_data": ("analysis", "extracted"),
-    "_analysis_seq": ("analysis", "seq"),
-    "_extracted_seq": ("analysis", "extracted_seq"),
-    "_analysis_failed": ("analysis", "failed"),
-    "_analysis_started_at": ("analysis", "started_at"),
-    "_analysis_tick_nm": ("analysis", "tick_nm"),
-    "_pick_pending": ("analysis", "pick_requested"),
-    "_pick_targets": ("analysis", "pick_targets"),
-    "_live_session_stats": ("download", "live_stats"),
-    "_last_dl_key": ("download", "last_key"),
-    "_last_dl_seq": ("download", "last_seq"),
-    "_last_dl_aborted": ("download", "last_aborted"),
-    "_last_dl_paused": ("download", "last_paused"),
-    "_last_dl_failed": ("download", "last_failed"),
-    "_dl_epoch": ("download", "epoch"),
-    "_dl_epoch_used": ("download", "epoch_used"),
-    "_pending_download": ("download", "pending"),
-}
-
 
 class MainWindow(
     MainWindowLifecycleMixin,
@@ -690,7 +668,7 @@ class MainWindow(
 
         # ActionBarWidget에 상태 위임 (SRP: UI 상태 동기화)
         # [실측 수정] Format 잠금 — 분석 데이터 있을 때만 켠다.
-        _data = getattr(self, "extracted_data", None) or {}
+        _data = getattr(self.state.analysis, "extracted", None) or {}
         _has_pick = bool(
             getattr(self, "base_anim_url", "")
             and (_data.get("variants"))
@@ -780,19 +758,3 @@ class MainWindow(
             and hasattr(self._ensure_gate_state().analysis_watchdog, "heartbeat")
         ):
             self._ensure_gate_state().analysis_watchdog.heartbeat()
-
-
-def _state_property(domain: str, field: str) -> property:
-    """기존 창 속성 이름을 AppState 도메인 필드로 위임하는 임시 property."""
-
-    def getter(self):
-        return getattr(getattr(self.state, domain), field)
-
-    def setter(self, value) -> None:
-        setattr(getattr(self.state, domain), field, value)
-
-    return property(getter, setter)
-
-
-for _name, (_domain, _field) in _STATE_FIELDS.items():
-    setattr(MainWindow, _name, _state_property(_domain, _field))

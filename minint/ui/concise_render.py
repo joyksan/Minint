@@ -185,7 +185,7 @@ class ConciseRenderService:
                     _pn = getattr(event, "progress_n", None)
                     _pm = getattr(event, "progress_m", None)
                     if isinstance(_pn, int) and isinstance(_pm, int):
-                        win._analysis_tick_nm = (_pn, _pm)
+                        win.state.analysis.tick_nm = (_pn, _pm)
             # [T-3 좀비 틱 차단] TXT enrich 틱은 드라이버 활성 배치 것만 받는다.
             _tcid = str(getattr(event, "component_id", None) or "")
             if _tcid.startswith("txt-progress#"):

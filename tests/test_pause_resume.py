@@ -11,6 +11,8 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from minint.control.state import AppState
+
 
 def _paused_state():
     return {"canceled": False, "skip": False, "paused": True}
@@ -251,7 +253,7 @@ def test_pause_download_freezes_slot(qapp):
         request_pause=Mock(), worker_dl=None,
     )
     fake = SimpleNamespace(
-        ctrl=ctrl, _platform_of_url=lambda *a: "YT",
+        ctrl=ctrl, state=AppState(), _platform_of_url=lambda *a: "YT",
         append_concise_log=Mock(side_effect=AssertionError("새 줄 금지")),
     )
     fake.download_coord = DownloadCoordinator(fake)
@@ -281,6 +283,7 @@ def test_pause_download_live_falls_back_to_abort(qapp):
     called = []
     fake = SimpleNamespace(
         ctrl=ctrl,
+        state=AppState(),
         abort_download=lambda: called.append(True),
         _platform_of_url=lambda *a: "YT",
     )
@@ -289,7 +292,7 @@ def test_pause_download_live_falls_back_to_abort(qapp):
                       lambda tag, ev, **k: None):
         main_module.MainWindow.pause_download(fake)
     assert called == [True]
-    assert getattr(fake, "_last_dl_paused", False) is False
+    assert fake.state.download.last_paused is False
 
 
 def _resume_win(qapp, url):

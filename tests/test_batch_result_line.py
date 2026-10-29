@@ -2,6 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from minint.control.state import AppState
+
 
 def test_vod_success_goes_to_f12_only():
     """개별 제목줄 TUI 강등 — F12 원문은 유지."""
@@ -465,7 +467,7 @@ def test_abort_updates_bar_slot_not_new_line(qapp):
         request_cancel=Mock(), worker_dl=None,
     )
     fake = SimpleNamespace(
-        ctrl=ctrl, _platform_of_url=lambda *a: "YT",
+        ctrl=ctrl, state=AppState(), _platform_of_url=lambda *a: "YT",
         append_concise_log=Mock(side_effect=AssertionError("새 줄 금지")),
     )
     from minint.control.download_coordinator import DownloadCoordinator
@@ -794,13 +796,13 @@ class TestBatchCloseAndRetry:
     def test_esc_clears_input_and_closes_batch(self, qapp):
         win = self._win(qapp, "https://youtu.be/abcDEFghijk")
         try:
-            win._last_dl_key = ("https://youtu.be/abcDEFghijk",)
-            win._last_dl_failed = True
+            win.state.download.last_key = ("https://youtu.be/abcDEFghijk",)
+            win.state.download.last_failed = True
             assert win.get_current_app_state().value == "IDLE"
             win._esc_action()
             assert win.action_bar.url_input.text() == ""
-            assert win._last_dl_key is None
-            assert win._last_dl_failed is False
+            assert win.state.download.last_key is None
+            assert win.state.download.last_failed is False
         finally:
             win.deleteLater()
             qapp.processEvents()

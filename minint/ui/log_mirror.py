@@ -48,7 +48,7 @@ def _is_retired_slot(self, component_id) -> bool:
     except (TypeError, ValueError):
         return False
     try:
-        cur = int(getattr(self, "_dl_epoch", 0) or 0)
+        cur = int(getattr(self.state.download, "epoch", 0) or 0)
     except Exception:  # noqa: BLE001 — 현 세대 모르면 통과
         return False
     return ev_epoch < cur

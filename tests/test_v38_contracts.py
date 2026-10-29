@@ -283,12 +283,13 @@ class TestAnalyzeErrorResetAndCookiePopup:
         from types import SimpleNamespace
 
         from minint.control.analyze_coordinator import AnalyzeCoordinator
+        from minint.control.state import AnalysisState, AppState
         from minint.foundation.diagnostics import error_log_handler as log_error
         from minint.ui.pick_controller import PickController
 
         win = SimpleNamespace(
-            extracted_data={"info": {"title": "x"}, "variants": [1]},
-            _analysis_seq=7,
+            state=AppState(analysis=AnalysisState(
+                extracted={"info": {"title": "x"}, "variants": [1]}, seq=7)),
             _is_stale_analyze_signal=lambda: False,
             _disarm_analysis_watchdog=lambda: None,
             ctrl=SimpleNamespace(_set_analyzing=lambda v: None,
@@ -305,7 +306,7 @@ class TestAnalyzeErrorResetAndCookiePopup:
         win._close_pick = lambda: call_view(win._pick_ctrl, '_close_pick')
         AnalyzeCoordinator(win).on_analyze_error(
             log_error.classify("network error"))
-        assert win.extracted_data == {"info": None, "variants": []}
+        assert win.state.analysis.extracted == {"info": None, "variants": []}
 
     def test_cookie_failures_are_guidance_not_popup(self):
         """[정책] 연령·인증 실패는 강제 팝업 없이 안내줄로 설정(F3)을 가리킨다.

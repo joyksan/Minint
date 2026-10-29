@@ -150,10 +150,10 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
 
         # 현재 분석 완료된 데이터와 동일한 URL이면 즉시 메타데이터 동기화
         if (
-            getattr(win, "extracted_data", None)
+            getattr(win.state.analysis, "extracted", None)
             and getattr(win, "base_anim_url", "") == u_clean
         ):
-            info = win.extracted_data.get("info") or {}
+            info = win.state.analysis.extracted.get("info") or {}
             task.title = str(info.get("title") or "")
             task.author = str(info.get("uploader") or "")
             task.resolution = str(info.get("resolution") or "")
@@ -162,7 +162,7 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
             task.acodec = str(info.get("acodec") or "")
             task.format_id = str(info.get("format_id") or "")
             task.info = dict(info)
-            task.variants = list(win.extracted_data.get("variants") or [])
+            task.variants = list(win.state.analysis.extracted.get("variants") or [])
             try:
                 task.transition_to(TaskState.READY)
             except InvalidStateTransitionError:
