@@ -13,6 +13,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
     emit_error_standard,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 
 
 def _provision_ffmpeg_sync(log_func):
@@ -133,10 +134,8 @@ class _POTWorker(QThread):
         # [수리] 정상 바인딩 성공 시(outcome[0] True + abort 아님)에는 서버를 살려두어야
         # yt-dlp/po_client가 토큰을 패칭할 수 있다. 실패나 abort일 때만 죽인다.
         if self._server_proc and (self._abort or not self.outcome[0]):
-            try:
+            with guard(Boundary.PROCESS, "pot_coordinator._cleanup:136"):
                 kill_tree(self._server_proc)
-            except Exception:  # noqa: BLE001, S110 — 서버 프로세스 정리 실패는 무시
-                pass
             self._server_proc = None
     
     def _note(self, msg, is_status=False, is_error=False, component_id=None, is_progress=False, force_tui=False, f12_only=False):
@@ -514,12 +513,10 @@ class POTCoordinator(QObject):
 
     @staticmethod
     def _emit_bus_missing(names) -> None:
-        try:
+        with guard(Boundary.PROCESS, "pot_coordinator._emit_bus_missing:517"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.DepsMissing(names=tuple(names or ())))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 누락 보고를 막지 않음
-            pass
 
 
     def ensure_ready(self, mode="gate"):
@@ -542,7 +539,7 @@ class POTCoordinator(QObject):
         """이전 세션 고아가 포트를 잡고 있으면 probe가 살아있다고 속아
         spawn을 건너뛴다 (실측: 목요일 node가 4416 점유, 토큰도 그 유령이 발급).
         추적 중인 우리 proc이 살아있으면 손대지 않는다. _lock 보유 전제."""
-        try:
+        with guard(Boundary.PROCESS, "pot_coordinator._reap_foreign_server_locked:545"):
             proc = self._server_proc
             if proc is not None:
                 try:
@@ -560,8 +557,6 @@ class POTCoordinator(QObject):
                 reachable = False
             if reachable:
                 _srv.kill_process_on_port()
-        except Exception:  # noqa: BLE001, S110 — 회수 실패는 워커 probe에 위임
-            pass
 
     def _start_worker_locked(self, mode: str) -> None:
         self._mode = mode
@@ -577,12 +572,10 @@ class POTCoordinator(QObject):
         worker.start()
         # [모드별 토큰] gate="starting" / prewarm="prewarm" — Coordinator가
         # 이 토큰을 raw 버스에 로그로 남긴다 (의미 왜곡 방지).
-        try:
+        with guard(Boundary.PROCESS, "pot_coordinator._start_worker_locked:580"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.PotStatus(status="starting" if mode == "gate" else "prewarm"))
-        except Exception:  # noqa: BLE001, S110
-            pass
 
     def _on_worker_finished(self, ok: bool, msg: str, env_summary: str = ""):
         # Qt may deliver this callback after cancel(); ignore stale workers.
@@ -625,7 +618,7 @@ class POTCoordinator(QObject):
             ok, self._mode if ok else "failed", env_summary or self._staged_env_summary
         )
         # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
-        try:
+        with guard(Boundary.PROCESS, "pot_coordinator._on_worker_finished:628"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.PotStatus(status=self._mode if ok else "failed"))
@@ -634,8 +627,6 @@ class POTCoordinator(QObject):
                 msg=self._mode if ok else "failed",
                 env_summary=env_summary or self._staged_env_summary,
             ))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            pass
 
     def _start_pending_gate(self):
         """완료된 prewarm 워커의 Signal 처리 후 gate 워커를 시작한다."""
