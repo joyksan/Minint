@@ -5,6 +5,8 @@ ui/task_card_batch에서 이관 (X-1b 소유 역전) — control·ui가 함께 �
 """
 from __future__ import annotations
 
+from minint.foundation.errors import Boundary, guard
+
 
 def batch_playlist_map(batch) -> dict[str, dict]:
     """멤버 URL → playlist 메타 — 폴더 2단용.
@@ -54,10 +56,8 @@ def _batch_selected_videos(batch) -> list[str]:
     except Exception:  # noqa: BLE001 — 목록 파손 시 빈값
         return []
     sel = []
-    try:
+    with guard(Boundary.UI_SLOT, "batch_query._batch_selected_videos:57"):
         sel = list(batch.selected or [])
-    except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
-        pass
     # [W-6] O(V²) 제거 — `in sel`·`not in out` 선형 탐색을 집합으로.
     sel_set = set(str(u or "") for u in sel)
     picked = [e for e in entries
@@ -82,7 +82,7 @@ def _batch_selected_videos(batch) -> list[str]:
 
 
 def _put(out: dict, u: str, src: dict) -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "batch_query._put:85"):
         u = str(u or "")
         if not u or u in out or not isinstance(src, dict):
             return
@@ -93,8 +93,6 @@ def _put(out: dict, u: str, src: dict) -> None:
             "has_subs": src.get("has_subs"),
             "has_live_chat": src.get("has_live_chat"),
         }
-    except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
-        pass
 
 
 def batch_member_info(batch) -> dict[str, dict]:
@@ -112,10 +110,8 @@ def batch_member_info(batch) -> dict[str, dict]:
     except Exception:  # noqa: BLE001 — 목록 파손 시 빈값
         return out
     sel = []
-    try:
+    with guard(Boundary.UI_SLOT, "batch_query.batch_member_info:115"):
         sel = list(batch.selected or [])
-    except Exception:  # noqa: BLE001, S110 — 선택 파손 시 전체
-        pass
     sel_set = set(str(u or "") for u in sel)
     picked = [e for e in entries
               if not sel_set or str(e.get("url") or "") in sel_set]

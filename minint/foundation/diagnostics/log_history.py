@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ### log_history.py - 기동·구성요소·PO 서버 로그의 영구 히스토리 기록기
 """매 실행마다 구성요소 확인/업데이트, PO Token 서버 기동, 다운로더 원본 로그를
 날짜별 파일로 남겨 문제 재현·디버깅의 1차 증거로 삼는다.
@@ -39,14 +42,12 @@ def _handle_for(day: str):
 
 
 def _close_handle() -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "log_history._close_handle:42"):
         _f = _HANDLE.get("file")
         _HANDLE["file"] = None
         _HANDLE["day"] = ""
         if _f is not None:
             _f.close()
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
 
 def _now():
     # 로그 타임스탬프는 로컬 타임존 aware로 — naive와 포맷 출력은 동일하고,
@@ -56,7 +57,7 @@ def _now():
 
 def log(msg, level="INFO", **kwargs):
     """한 건(다중 줄 허용)을 오늘 히스토리 파일에 타임스탬프로 기록."""
-    try:
+    with guard(Boundary.UI_SLOT, "log_history.log:59"):
         now = _now()
         lines = [
             l.rstrip()
@@ -68,8 +69,6 @@ def log(msg, level="INFO", **kwargs):
             if _f is None:
                 return
             _f.writelines(f"[{now:%Y-%m-%d %H:%M:%S}] [{level:<5}] {l}\n" for l in lines)
-    except Exception:  # noqa: BLE001, S110 — 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
-        pass  # 히스토리 기록 실패가 앱을 죽이지 않도록 흡수
 
 def session_begin(app_name, app_version):
     """실행 세션 시작 마커 기록 + 오래된 히스토리 파일 정리."""
@@ -88,12 +87,10 @@ def session_end():
     """실행 세션 종료 마커 기록."""
     log("===== 세션 종료 =====", "BOOT")
     with _LOCK:
-        try:
+        with guard(Boundary.UI_SLOT, "log_history.session_end:91"):
             _f = _HANDLE.get("file")
             if _f is not None:
                 _f.flush()
-        except Exception:  # noqa: BLE001, S110 — 플러시 실패 무시
-            pass
         _close_handle()
 
 def exception(tag, t=None, v=None, tb=None):
@@ -111,7 +108,7 @@ def exception(tag, t=None, v=None, tb=None):
 
 def _prune():
     """KEEP_DAYS 초과 히스토리 파일 삭제 (세션 시작 시 1회)."""
-    try:
+    with guard(Boundary.UI_SLOT, "log_history._prune:114"):
         from minint.foundation import config
         d = config.LOG_DIR
         cutoff = (_now() - datetime.timedelta(days=KEEP_DAYS)).timestamp()
@@ -127,5 +124,3 @@ def _prune():
                         os.remove(p)
                 except OSError:
                     pass
-    except Exception:  # noqa: BLE001, S110 — 오래된 로그 정리 실패는 무시
-        pass

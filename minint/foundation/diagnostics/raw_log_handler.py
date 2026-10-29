@@ -12,12 +12,15 @@
 파일 I/O와 구독자 호출은 단일 dispatcher 스레드에서 순차 처리하며,
 구독자 콜백은 dispatcher lock을 잡지 않은 상태에서 호출한다.
 """
+
 import os
 import queue
 import sys
 import threading
 import time
 from collections.abc import Callable
+
+from minint.foundation.errors import Boundary, guard
 
 from .log_event import LogEvent, sanitize_module_name
 
@@ -43,7 +46,7 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
     [W-10/P-5] f_code 캐시 — 판정은 코드 객체에만 의존하므로 한 번 본
     호출처는 dict 1회로 끝난다. 호출처는 정적 코드 위치라 무한 증가 없다.
     """
-    try:
+    with guard(Boundary.UI_SLOT, "raw_log_handler._resolve_caller_metadata:46"):
         cur_file = os.path.abspath(__file__)
         for depth in range(1, max_depth):
             try:
@@ -93,8 +96,6 @@ def _resolve_caller_metadata(max_depth: int = 8) -> tuple[str, str]:
                 res = ("EXT", sanitize_module_name(base_file))
             _CALLER_CACHE[code] = res
             return res
-    except Exception:  # noqa: BLE001, S110 — 호출 프레임 역추적 실패 시 안전 폴백
-        pass
     return "EXT", "-"
 
 
@@ -108,7 +109,7 @@ def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
     [무엇을 쓰나] 실패한 이벤트와 예외를 함께 적는다. "무엇이"를 모르면
     재현할 수 없고, "무엇이 안 죽었나"만 알면 아무것도 못 한다.
     """
-    try:
+    with guard(Boundary.UI_SLOT, "raw_log_handler._log_dispatch_failure:111"):
         from . import log_history
 
         log_history.log(
@@ -118,21 +119,17 @@ def _log_dispatch_failure(event: LogEvent, err: BaseException) -> None:
             f"msg={str(getattr(event, 'msg', ''))[:160]}",
             level="ERROR",
         )
-    except Exception:  # noqa: BLE001, S110 — 실패 기록도 실패하면 진짜 방법이 없다
-        pass
 
 
 def _log_subscriber_failure(kind: str, err: BaseException) -> None:
     """구독자 실패 기록 (ADR-018) — 다른 구독자 전달은 계속한다."""
-    try:
+    with guard(Boundary.UI_SLOT, "raw_log_handler._log_subscriber_failure:127"):
         from . import log_history
 
         log_history.log(
             f"[raw-log] {kind} raised: {type(err).__name__}: {err}",
             level="WARN",
         )
-    except Exception:  # noqa: BLE001, S110 — 실패 기록 실패는 무시 (전달은 계속)
-        pass
 
 
 class _RawDispatcher:
@@ -207,11 +204,9 @@ class _RawDispatcher:
             if self._overflowed:
                 return
             self._overflowed = True
-        try:
+        with guard(Boundary.UI_SLOT, "raw_log_handler._record_overflow:210"):
             from . import log_history
             log_history.log(f"[raw-log] {_HISTORY_SUMMARY}", level="WARN")
-        except Exception:  # noqa: BLE001, S110 — 버스 오버플로 기록 중 히스토리 실패는 격리
-            pass
         event = LogEvent(
             stage="SYS",
             status="FAIL",
@@ -266,7 +261,7 @@ class _RawDispatcher:
         else:
             to_tui_resolved = bool(to_tui)
 
-        try:
+        with guard(Boundary.UI_SLOT, "raw_log_handler._dispatch:269"):
             from . import log_history
             if to_file:
                 # 파일 히스토리에도 원문을 남긴다(F12 미오픈 grep용).
@@ -283,8 +278,6 @@ class _RawDispatcher:
                     f"[{f12_token(event)}] {body}",
                     level="ERROR" if event.is_error else "INFO",
                 )
-        except Exception:  # noqa: BLE001, S110 — 파일 히스토리 쓰기 실패가 구독자 전달을 막지 않음
-            pass
 
         with self._lock:
             full_subs = tuple(self._full_subs) if to_f12 else ()

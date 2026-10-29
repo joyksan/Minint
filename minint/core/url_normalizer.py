@@ -26,6 +26,8 @@ import ipaddress
 import re
 import urllib.parse
 
+from minint.foundation.errors import Boundary, guard
+
 # 추적·맥락 파라미터 — 정규화에서 제거한다 (기능값은 유지).
 _STRIP_PARAMS = ("pp", "si", "start_radio", "feature")
 
@@ -56,7 +58,7 @@ def _is_youtube_host(host: str) -> bool:
 def _drop_params(url: str, params) -> str:
     """지정 쿼리 키 제거 — 정규화·의도 해소 공용 하위 연산."""
     s = str(url or "").strip()
-    try:
+    with guard(Boundary.UI_SLOT, "url_normalizer._drop_params:59"):
         parsed = urllib.parse.urlparse(s)
         query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
         kept = {k: v for k, v in query.items() if k not in params}
@@ -68,8 +70,6 @@ def _drop_params(url: str, params) -> str:
             return s
         new_query = urllib.parse.urlencode(kept, doseq=True)
         return urllib.parse.urlunparse(parsed._replace(query=new_query))
-    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
-        pass
     return s
 
 
@@ -125,7 +125,7 @@ def normalize_target_url(url: str) -> str:
     _host = (urllib.parse.urlparse(s).hostname or "").lower()
     if _host == "localhost" or _is_blocked_ip(_host):
         raise ValueError(f"blocked host: {_host}")
-    try:
+    with guard(Boundary.UI_SLOT, "url_normalizer.normalize_target_url:128"):
         parsed = urllib.parse.urlparse(s)
         if not _is_youtube_host(parsed.netloc):
             return s
@@ -145,8 +145,6 @@ def normalize_target_url(url: str) -> str:
                 return _drop_params(s, _STRIP_PARAMS + _SCOPE_PARAMS)
             return strip_playlist_context(s)
         return strip_playlist_context(s)
-    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 원본 유지
-        pass
     return s
 
 
@@ -184,11 +182,9 @@ def same_target(a: str, b: str) -> bool:
         return False
     if sa == sb:
         return True
-    try:
+    with guard(Boundary.UI_SLOT, "url_normalizer.same_target:187"):
         if normalize_target_url(sa) == normalize_target_url(sb):
             return True
-    except Exception:  # noqa: BLE001, S110 — 정규화 실패 시 ID로
-        pass
     try:
         va, vb = youtube_video_id(sa), youtube_video_id(sb)
     except Exception:  # noqa: BLE001 — ID 실패 시 다름
@@ -201,14 +197,12 @@ def youtube_playlist_id(url: str) -> str:
     s = str(url or "").strip()
     if not s:
         return ""
-    try:
+    with guard(Boundary.UI_SLOT, "url_normalizer.youtube_playlist_id:204"):
         query = urllib.parse.parse_qs(
             urllib.parse.urlparse(s).query, keep_blank_values=True)
         for v in query.get("list", []):
             if str(v or "").strip():
                 return str(v).strip()
-    except Exception:  # noqa: BLE001, S110 — 파싱 실패 시 빈값
-        pass
     return ""
 
 
