@@ -15,6 +15,7 @@ from minint.core.content_type import _media_kind_for_display
 from minint.core.url_normalizer import same_target
 from minint.foundation.diagnostics import raw_log_handler as raw_log
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 from minint.ui.entry_flow import EntryFlowMixin
 from minint.ui.pick_spec import PickSpecMixin
 
@@ -37,10 +38,8 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         # (카드 O가 낡은 플리 데이터를 타면 엉뚱한 표가 열린다).
         if (data.get("is_playlist") and data.get("entries")
                 and url == getattr(self.win, "base_anim_url", "")):
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._start_pick_flow:40"):
                 self.win._entry_batch_id = None
-            except Exception:  # noqa: BLE001, S110 — 무시
-                pass
             self._open_entry(data)
             return
         # [세대 가드] 새 분석이 진행 중이면 옛 캐시로 표를 내지 않는다 —
@@ -125,24 +124,20 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         except Exception:  # noqa: BLE001 — 앵커 조회 실패 무시
             _anchor = None
         if ctrl is not None:
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._close_pick:128"):
                 ctrl.remove_from_console()
-            except Exception:  # noqa: BLE001, S110 — 제거 실패 무시
-                pass
             self.win._format_picker_controller = None
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._close_pick:133"):
             _view = getattr(getattr(self.win, "console", None), "view", None)
             if _view is not None:
                 _view.picker_row_ids = None
-        except Exception:  # noqa: BLE001, S110 — 기하 정리 실패 무시
-            pass
         self._clear_pick_key_handler()
         self.win.ctrl._set_picking(False)
         self.win._pick_pending = False
         self.win._pick_targets = []
         # [sav 복원] 닫힌 표의 소유 카드 6슬롯을 [lst]로 되돌린다.
         # 단일 카드 [sav]도 [fmt]로 되돌린다.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._close_pick:145"):
             _bid = None
             _tid = None
             if _anchor and str(_anchor).startswith("card_batch_"):
@@ -165,8 +160,6 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 _t = self.win.task_manager.get_task(_tid)
                 if _t is not None:
                     refresh_task_card(self.win.console, _t, pick_open=False)
-        except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-            pass
 
     def _batch_pick_open(self, batch_id: str | None) -> bool:
         """해당 배치의 ENTRY 표가 열려 있는가 — S 표시 판정 단일 출처."""
@@ -210,7 +203,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
 
     def _close_pick_if_anchored(self, line4_id: str | None) -> None:
         """제거되는 카드에 붙은 표면 닫는다 — 다른 카드 표는 유지."""
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._close_pick_if_anchored:213"):
             if not line4_id:
                 return
             ctrl = getattr(self.win, "_format_picker_controller", None)
@@ -218,8 +211,6 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 ctrl, "_anchor_component_id", None
             ) == line4_id:
                 self._close_pick()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
     def _pick_anchor_id(self, line: int = 4) -> str | None:
         """포맷 표 앵커 — pick 대상 카드 줄 ID. 없으면 None (끝 append)."""
@@ -240,18 +231,14 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         # 고아로 남았다 — 표가 그 자리를 잇는다. 표를 그리기 전에 치운다
         # (후에는 표 줄 때문에 last-상태 판정이 no-op이 된다).
         # enrich (n/N) 슬롯도 함께 치운다 (S5 — pick 분석 enrich분).
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:243"):
             clear = getattr(getattr(self.win, "console", None), "clear_status_line", None)
             if callable(clear):
                 clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:249"):
             _clear = getattr(self.win, "_clear_analysis_progress_slot", None)
             if callable(_clear):
                 _clear()
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         from minint.media.variant import split_variant_dicts
 
         v_rows, a_rows = split_variant_dicts(data.get("variants"))
@@ -317,26 +304,20 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         ctrl.set_console(self.win.console)
         # [카드 앵커] 카드 [fmt]면 해당 카드 4행 아래에 표를 끼운다.
         # 없으면(전역 Format 버튼) 끝 append — 기존 동작 유지.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:320"):
             ctrl._anchor_component_id = self._pick_anchor_id()
-        except Exception:  # noqa: BLE001, S110 — 앵커 실패 시 끝 append
-            pass
         # [카드 상단 고정] 오픈 시 카드 L1을 뷰포트 맨 위에 둔다 (목록이 아닌 카드부터).
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:325"):
             ctrl._reveal_component_id = self._pick_anchor_id(1)
-        except Exception:  # noqa: BLE001, S110 — 노출 실패 시 표 상단 폴백
-            pass
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
         self.win._format_picker_controller = ctrl
         # [세대 각인] 이 표가 어느 분석 세대 것인지 기록 — 카드·선택 혼합 방지.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:333"):
             ctrl._data_seq = getattr(self.win, "_extracted_seq", 0)
-        except Exception:  # noqa: BLE001, S110 — 각인 실패 무시
-            pass
         self._install_pick_devices(ctrl)
         # [sav 표시] 단일 카드 [fmt]면 5슬롯을 [sav]로 — 닫힐 때 복원한다.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:339"):
             _anchor = getattr(ctrl, "_anchor_component_id", None)
             if (_anchor and str(_anchor).startswith("card_")
                     and not str(_anchor).startswith("card_batch_")):
@@ -347,21 +328,15 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                     _t = self.win.task_manager.get_task(_tid)
                     if _t is not None:
                         refresh_task_card(self.win.console, _t, pick_open=True)
-        except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-            pass
         # [픽셀선] 수평선 기하를 오버레이에 건넨다 (스냅샷, 참조 없음).
         # 렌더 뒤에 읽어야 row_ids가 있다. 없으면(미렌더) 선 없음.
         # 닫을 때 치운다.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:355"):
             _view = getattr(getattr(self.win, "console", None), "view", None)
             if _view is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:358"):
                     _view.picker_row_ids = list(
                         (ctrl.picker_rule_geometry() or {}).get("row_ids") or [])
-                except Exception:  # noqa: BLE001, S110 — 기하 실패 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 기하 전달 실패 무시
-            pass
 
     def _install_pick_devices(self, ctrl) -> None:
         """pick 입력 장치 설치 — 키 가로채기 + 클릭 + URL 잠금 + 포커스.
@@ -380,30 +355,24 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 self.win.action_bar.pick_key_handler = self._on_pick_key
         # [전역 필터] 포커스가 버튼·콘솔 등에 있어도 키가 닿게 앱 단위로 설치.
         # 해제는 _clear_pick_key_handler. 중복 설치 방지 플래그.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._install_pick_devices:383"):
             if not getattr(self.win, "_pick_filter_installed", False):
                 QApplication.instance().installEventFilter(self.win)
                 self.win._pick_filter_installed = True
-        except Exception:  # noqa: BLE001, S110 — 설치 실패 시 기존 경로로
-            pass
         # [pick 포커스 탈취] Tab을 누르기 전에는 url_input이 키를 삼킨다.
         # 표가 뜨면 URL을 잠그고(편집 불가) 포커스를 본체로 가져온다.
         # 해제(확정/취소/타임아웃)는 _clear_pick_key_handler가 담당한다.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._install_pick_devices:392"):
             self.win.action_bar.url_input.setReadOnly(True)
             from PySide6.QtCore import Qt as _Qt
 
             self.win.setFocusPolicy(_Qt.FocusPolicy.StrongFocus)
             self.win.setFocus()
-        except Exception:  # noqa: BLE001, S110 — 포커스 실패가 표를 막지 않음
-            pass
         _view = getattr(getattr(self.win, "console", None), "view", None)
         if _view is not None:
             _view.pick_click_handler = self._on_pick_click
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._install_pick_devices:403"):
                 _view.pick_entry_mode = isinstance(ctrl, EntryPickerController)
-            except Exception:  # noqa: BLE001, S110 — 호버 모드 실패 무시
-                pass
 
         # 초기 렌더링
         ctrl.render_to_console()
@@ -456,7 +425,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         플레이리스트 원 URL 기동이 배치 카드를 영원히 얼림). entries가
         있는 배치만 반환한다. 없으면 None (기존 단일 경로).
         """
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._batch_for_source_url:459"):
             tm = getattr(win, "task_manager", None)
             if tm is None or not url:
                 return None
@@ -493,8 +462,6 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                             return b
                 except Exception:  # noqa: BLE001 — 배치 파손 스킵
                     continue
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
-            pass
         return None
 
     def refresh_analysis_card(self):
@@ -562,7 +529,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                     b = tm.batch_of_task(t.task_id)
                 except Exception:  # noqa: BLE001 — 조회 실패 시 단독 취급
                     b = None
-                try:
+                with guard(Boundary.UI_SLOT, "pick_controller.sync_audio_mode:565"):
                     if b is not None and b.batch_id not in _done_batches:
                         _done_batches.add(b.batch_id)
                         refresh_batch_card(
@@ -571,8 +538,6 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                     elif b is None:
                         refresh_task_card(console, t)
                     n += 1
-                except Exception:  # noqa: BLE001, S110 — 카드 실패 무시
-                    pass
             return n
         except Exception:  # noqa: BLE001 — 동기 실패 무시
             return 0
@@ -601,10 +566,8 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 # 범위 밖 클릭은 포커스만 옮긴다.
                 in_box = 2 <= col < 5
                 if ri == "all":
-                    try:
+                    with guard(Boundary.UI_SLOT, "pick_controller._on_pick_click:604"):
                         ctrl.focus_index = -1
-                    except Exception:  # noqa: BLE001, S110 — 포커스 실패 무시
-                        pass
                     if in_box:
                         ctrl.toggle_all()
                         self._refresh_entry_spec()
@@ -740,14 +703,12 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                     _rv, _ra = v_id, a_id
                 t.selected_v_id = _rv
                 t.selected_a_id = _ra
-                try:
+                with guard(Boundary.UI_SLOT, "pick_controller._sync_pick_ids_to_tasks:743"):
                     from minint.ui.task_card_console import refresh_task_card
 
                     refresh_task_card(self.win.console, t,
                                         pick_open=self._task_pick_open(t.task_id))
-                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    pass
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._sync_pick_ids_to_tasks:750"):
             from minint.ui.task_card_console import refresh_batch_card
 
             seen: set = set()
@@ -784,40 +745,28 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                         self.win.console, batch, members,
                         pick_open=self._batch_pick_open(batch.batch_id),
                     )
-        except Exception:  # noqa: BLE001, S110 — 배치 갱신 실패 무시
-            pass
 
     def _clear_pick_key_handler(self) -> None:
         """pick 입력 장치 해제 — 키 가로채기 + 클릭 + URL 잠금 해제 + 본체 포커스."""
         if getattr(self.win, "action_bar", None) is not None:
             self.win.action_bar.pick_key_handler = None
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._clear_pick_key_handler:794"):
                 self.win.action_bar.url_input.setReadOnly(False)
                 self.win.action_bar.url_input.deselect()
-            except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-                pass
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._clear_pick_key_handler:799"):
             self.win.setFocus()
-        except Exception:  # noqa: BLE001, S110 — 포커스 이동 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._clear_pick_key_handler:803"):
             app = QApplication.instance()
             if app is not None:
                 app.removeEventFilter(self.win)
-        except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._clear_pick_key_handler:809"):
             self.win._pick_filter_installed = False
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
         _view = getattr(getattr(self.win, "console", None), "view", None)
         if _view is not None:
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._clear_pick_key_handler:815"):
                 _view.pick_click_handler = None
                 _view.pick_entry_mode = False
                 _view.picker_row_ids = None
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
 
     def _start_ids_for(self, targets):
         """Start 시 포맷 ID — Select 저장 선택이 같은 URL이면 그것을 쓴다.
@@ -858,11 +807,9 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         # [U21] 확정은 저장만 — 다운로드는 Start가 담당한다.
         first_url = getattr(targets[0], "url", targets[0]) if targets else ""
         if first_url:
-            try:
+            with guard(Boundary.UI_SLOT, "pick_controller._on_format_confirmed:861"):
                 self.win._picked_format = {
                     "url": first_url, "v": v_id, "a": a_id}
-            except Exception:  # noqa: BLE001, S110 — 저장 실패가 확정을 막지 않음
-                pass
         # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 실시간(_refresh_pick_spec)과
         # 같은 헬퍼로. 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
         # 최소 계약 테스트(SimpleNamespace) 호환 — 헬퍼 없으면 저장까지만 수행.
@@ -870,12 +817,10 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         if callable(sync):
             sync(v_id, a_id, first_url)
         # [고아 추적] 확정줄 소유 태스크 — [x] 때 함께 치운다.
-        try:
+        with guard(Boundary.UI_SLOT, "pick_controller._on_format_confirmed:873"):
             _note = getattr(self.win, "_note_spec_owner_for_url", None)
             if callable(_note):
                 _note(first_url)
-        except Exception:  # noqa: BLE001, S110 — 추적 실패 무시
-            pass
         self.win.update_ui_state()
 
     def _on_format_cancelled(self) -> None:
