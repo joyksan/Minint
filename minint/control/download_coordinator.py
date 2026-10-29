@@ -19,6 +19,7 @@ from minint.core.task_model import needs_pot as _needs_pot  # [R-2] 단일 출�
 from minint.core.url_normalizer import same_target  # [C-8] 매칭 단일 출처
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.po_client import server_ping
 
@@ -62,14 +63,12 @@ def _tasks_for_urls(win, targets) -> list:
     if tm is None:
         return []
     out = []
-    try:
+    with guard(Boundary.NETWORK, "download_coordinator._tasks_for_urls:65"):
         for t in tm.list_tasks():
             if not getattr(t, "url", ""):
                 continue
             if any(same_target(t.url, u) for u in urls):
                 out.append(t)
-    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 빈손
-        pass
     return out
 
 
@@ -162,10 +161,8 @@ class DownloadCoordinator:
                 except Exception:  # noqa: BLE001 — 조회 실패 시 단일 경로
                     _bb = None
                 if _bb is not None:
-                    try:
+                    with guard(Boundary.NETWORK, "download_coordinator.toggle_download:165"):
                         win._on_batch_action("start", _bb.batch_id)
-                    except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
-                        pass
                     return
                 if hasattr(win, "enqueue_urls_to_task_manager"):
                     win.enqueue_urls_to_task_manager([first_url])
@@ -211,7 +208,7 @@ class DownloadCoordinator:
         # [보류 stale 제거 — 실측] 직접 기동이면 보류분은 폐기한다.
         if getattr(win, "_pending_download", None) is not None:
             win._pending_download = None
-            try:
+            with guard(Boundary.NETWORK, "download_coordinator.toggle_download:214"):
                 from minint.foundation.diagnostics.log_event import LogEvent
 
                 raw_log.raw(
@@ -220,11 +217,9 @@ class DownloadCoordinator:
                              msg="stale queued download dropped — manual start wins"),
                     to_tui=False,
                 )
-            except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                pass
         # [카드 우선] 타깃 전원이 카드 보유면 기동하지 않는다 — 카드 `>`
         # (단일) / 배치 액션이 유일 기동점. 헤더는 입력·분석 진입까지만.
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator.toggle_download:227"):
             _have = _tasks_for_urls(win, targets)
             _urls = [getattr(x, "url", x) for x in (targets or [])]
             if _urls and _have and len(_have) >= len(_urls):
@@ -232,8 +227,6 @@ class DownloadCoordinator:
                 check = getattr(win, "_all_targets_have_cards", None)
                 if callable(check) and check(_have):
                     return
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 종전 경로
-            pass
         win._start_download(targets, *win._start_ids_for(targets))
 
     def _start_download(self, targets, v_id, a_id) -> None:
@@ -287,7 +280,7 @@ class DownloadCoordinator:
         _total = 0
         _is_live = False
         _live_step = 0
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator.abort_download:290"):
             _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
             _ctx = getattr(_w, "_ctx", None)
             if _ctx is not None:
@@ -306,8 +299,6 @@ class DownloadCoordinator:
                     getattr(_ctx, "is_live_hint", False)
                     or _live_step > 0
                 )
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-            pass
 
         if _is_live:
             from minint.foundation.diagnostics.log_emitter_service import (
@@ -406,7 +397,7 @@ class DownloadCoordinator:
         _speed = ""
         _title = ""
         _total = 0
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator.pause_download:409"):
             _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
             _ctx = getattr(_w, "_ctx", None)
             if _ctx is not None:
@@ -420,8 +411,6 @@ class DownloadCoordinator:
                     _total = int(getattr(_ctx, "total_count", 0) or 0)
                 except Exception:  # noqa: BLE001 — 판정 실패 시 단일
                     _total = 0
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 0 동결
-            pass
         _pct = max(0.0, min(_pct, 100.0))
         _msg = "paused"
         if _title.strip() and _total > 1:
@@ -453,12 +442,10 @@ class DownloadCoordinator:
         중단하지 않는다 (입력 청소만).
         """
         win = self.win
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator._esc_action:456"):
             if callable(getattr(win, "_pick_active", None)) and win._pick_active():
                 win._cancel_pick()
                 return
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 상태 분기
-            pass
         state = win.get_current_app_state()
         if state == AppPhase.PICKING:
             win._cancel_pick()
@@ -497,7 +484,7 @@ class DownloadCoordinator:
     def _attach_live_info(self, targets: list) -> list:
         """단일 타겟 라이브 승격 — 같은 분석 세대의 live info를 동봉한다."""
         win = self.win
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator._attach_live_info:500"):
             if not targets or len(targets) != 1:
                 return targets
             first = targets[0]
@@ -516,8 +503,6 @@ class DownloadCoordinator:
             cls = ItemClassifier.classify(first, raw_info=info)
             if cls.kind is ContentKind.LIVE:
                 return [cls]
-        except Exception:  # noqa: BLE001, S110 — 승격 실패 시 원본 경로 유지
-            pass
         return targets
 
     def _close_dl_batch(self) -> None:
@@ -545,13 +530,11 @@ class DownloadCoordinator:
         # 실패 URL은 워커 ctx 적재분으로 멤버 단위 귀속 (모르면 기존 배치 판정)
         closed_tasks: list = []
         failed_urls: set = set()
-        try:
+        with guard(Boundary.NETWORK, "download_coordinator.on_download_finished:548"):
             _w = getattr(getattr(win, "ctrl", None), "worker_dl", None)
             _ctx = getattr(_w, "_ctx", None)
             for _u in (getattr(_ctx, "failed_urls", None) or []):
                 failed_urls.add(str(_u))
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 시 배치 판정 폴백
-            pass
         if hasattr(win, "task_manager"):
             for t in win.task_manager.list_tasks():
                 if t.state == TaskState.DOWNLOADING:
@@ -583,7 +566,7 @@ class DownloadCoordinator:
         if closed_tasks:
             from minint.control.card_events import emit_card
 
-            try:
+            with guard(Boundary.NETWORK, "download_coordinator.on_download_finished:586"):
                 seen_batches: set = set()
                 for t in closed_tasks:
                     # 재시도 대기 태스크는 굳히지 않는다 — 생방송 유지 + 카운트다운.
@@ -608,8 +591,6 @@ class DownloadCoordinator:
                         if batch.batch_id in _waiting:
                             continue
                         emit_card("finalize", batch_id=batch.batch_id)
-            except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-                pass
         _closed = (fail_count == 0 and not getattr(win, "_last_dl_aborted", False)
                    and not getattr(win, "_last_dl_paused", False))
         if _closed:
