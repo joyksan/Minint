@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import QListView, QStyledItemDelegate, QStyleOptionViewItem
 
 from minint.foundation.diagnostics.log_event import TUI_COLUMN_WIDTH
+from minint.foundation.errors import Boundary, guard
 from minint.ui.log_rows import Row
 from minint.ui.theme import LOG_COLOR_VALUE, TUI_ROW_H, get_tui_font
 
@@ -166,15 +167,11 @@ class RowDelegate(QStyledItemDelegate):
             for text, color in row.spans or ((row.text, LOG_COLOR_VALUE),):
                 if not text:
                     continue
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view.paint:169"):
                     painter.setPen(QColor(str(color)))
-                except Exception:  # noqa: BLE001, S110 — 색 실패 시 기존 펜
-                    pass
                 painter.drawText(x, y, text)
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view.paint:174"):
                     x += fm.horizontalAdvance(text)
-                except Exception:  # noqa: BLE001, S110 — 폭 실패 시 겹침 감수
-                    pass
         finally:
             painter.restore()
 
@@ -241,13 +238,11 @@ class StickyFollower(QObject):
         self._view = view
         model = view.model()
         if model is not None:
-            try:
+            with guard(Boundary.UI_SLOT, "log_row_view.__init__:244"):
                 model.rowsInserted.connect(self._on_inserted)
-            except Exception:  # noqa: BLE001, S110 — 연결 실패 시 미추적
-                pass
 
     def _on_inserted(self, _parent, first: int, last: int) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view._on_inserted:250"):
             from minint.ui.theme import TUI_ROW_H
 
             sb = self._view.verticalScrollBar()
@@ -256,13 +251,9 @@ class StickyFollower(QObject):
             if sb.value() + 2 + added >= sb.maximum():
                 # 동기 레이아웃 후 이동 — processEvents 펌핑은 중첩
                 # delivery(틱→시드 역전)를 유발하므로 금지.
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view._on_inserted:259"):
                     self._view.executeDelayedItemsLayout()
-                except Exception:  # noqa: BLE001, S110 — 미지원 시 생략
-                    pass
                 self._view.scrollToBottom()
-        except Exception:  # noqa: BLE001, S110 — 스크롤 실패 무시
-            pass
 
 
 class LogListView(QListView):
@@ -293,10 +284,8 @@ class LogListView(QListView):
         self.setFrameStyle(_QF.Shape.NoFrame)
         self.setSelectionMode(
             self.SelectionMode.ExtendedSelection)
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view.__init__:296"):
             self.setFont(get_tui_font())
-        except Exception:  # noqa: BLE001, S110 — 폰트 실패 시 기본
-            pass
 
     def _row_at(self, pos):
         """viewport pos → (index, Row) — 무효면 (None, None)."""
@@ -327,24 +316,20 @@ class LogListView(QListView):
         return row.row_id
 
     def mousePressEvent(self, event) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view.mousePressEvent:330"):
             from PySide6.QtWidgets import QToolTip
 
             QToolTip.hideText()
-        except Exception:  # noqa: BLE001, S110 — 숨기기 실패 무시
-            pass
         if event.button() == Qt.MouseButton.LeftButton:
             task_handler = getattr(self, "task_click_handler", None)
             if task_handler is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view.mousePressEvent:339"):
                     if task_handler(event.pos()):
                         event.accept()
                         return
-                except Exception:  # noqa: BLE001, S110 — 막지 않음
-                    pass
             handler = getattr(self, "pick_click_handler", None)
             if handler is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view.mousePressEvent:347"):
                     if self._pick_row_at(event.pos()) is not None:
                         i, _r = self._row_at(event.pos())
                         self._pick_press = (i, 0)
@@ -354,21 +339,17 @@ class LogListView(QListView):
                     if handler(event.pos()):
                         event.accept()
                         return
-                except Exception:  # noqa: BLE001, S110 — 막지 않음
-                    pass
             super().mousePressEvent(event)
             _i, row = self._row_at(event.pos())
             if row is not None and getattr(row, "media_ref", None):
-                try:
+                with guard(Boundary.UI_SLOT, "log_row_view.mousePressEvent:362"):
                     self.log_clicked.emit(row.media_ref)
-                except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-                    pass
             return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:
         super().mouseMoveEvent(event)
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view.mouseMoveEvent:371"):
             if getattr(self, "pick_click_handler", None) is not None:
                 if event.buttons() != Qt.MouseButton.NoButton:
                     return
@@ -395,8 +376,6 @@ class LogListView(QListView):
             self.viewport().setCursor(
                 Qt.CursorShape.PointingHandCursor if in_zone
                 else Qt.CursorShape.ArrowCursor)
-        except Exception:  # noqa: BLE001, S110 — 호버 실패가 렌더를 막지 않음
-            pass
 
     def mouseReleaseEvent(self, event) -> None:
         press = getattr(self, "_pick_press", None)
@@ -404,23 +383,19 @@ class LogListView(QListView):
         handler = getattr(self, "pick_click_handler", None)
         if (event.button() == Qt.MouseButton.LeftButton and handler is not None
                 and press is not None):
-            try:
+            with guard(Boundary.UI_SLOT, "log_row_view.mouseReleaseEvent:407"):
                 i, _r = self._row_at(event.pos())
                 if i is not None and i == press[0]:
                     super().mouseReleaseEvent(event)
-                    try:
+                    with guard(Boundary.UI_SLOT, "log_row_view.mouseReleaseEvent:411"):
                         if handler(event.pos()):
                             event.accept()
                             return
-                    except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
-                        pass
                     return
-            except Exception:  # noqa: BLE001, S110 — 판정 실패 무시
-                pass
         super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view.keyPressEvent:423"):
             if (event.modifiers() & Qt.KeyboardModifier.ControlModifier
                     and event.key() == Qt.Key.Key_C):
                 sel = [i for i in self.selectedIndexes() if i.isValid()]
@@ -435,16 +410,12 @@ class LogListView(QListView):
                         [r for r in rows if isinstance(r, Row)]))
                     event.accept()
                     return
-        except Exception:  # noqa: BLE001, S110 — 복사 실패 무시
-            pass
         super().keyPressEvent(event)
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        try:
+        with guard(Boundary.UI_SLOT, "log_row_view.paintEvent:444"):
             self._paint_grid()
-        except Exception:  # noqa: BLE001, S110 — 격자 실패가 본문을 막지 않음
-            pass
 
     def _paint_grid(self) -> None:
         from PySide6.QtGui import QPainter as _P
