@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from minint.foundation.errors import Boundary, guard
 from minint.infra.os_platform import reveal_in_file_manager as _open
 
 
@@ -144,10 +145,8 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
 
         task = DownloadTask(url=u_clean, state=TaskState.QUEUED)
         if hasattr(win, "_platform_of_url"):
-            try:
+            with guard(Boundary.UI_SLOT, "card_action_coordinator.enqueue_urls_to_task_manager:147"):
                 task.platform = str(win._platform_of_url(u_clean))
-            except Exception:  # noqa: BLE001, S110
-                pass
 
         # 현재 분석 완료된 데이터와 동일한 URL이면 즉시 메타데이터 동기화
         if (
@@ -183,7 +182,7 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
 
     if _skipped:
         # [스킵 합산] TUI 줄 없음 — 배치 L2·완료줄이 집계한다. F12에만 남긴다.
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator.enqueue_urls_to_task_manager:186"):
             from minint.foundation.diagnostics import raw_log_handler as raw_log
 
             raw_log.raw(
@@ -193,8 +192,6 @@ def enqueue_urls_to_task_manager(win: Any, urls: list[str]) -> list:
                     f"{len(_skipped)} already downloaded (skipped)"),
                 to_tui=False,
             )
-        except Exception:  # noqa: BLE001, S110 — 안내 실패 무시
-            pass
     return created
 
 def pick_txt_from_path(win: Any, path) -> None:
@@ -214,7 +211,7 @@ def pick_txt_from_path(win: Any, path) -> None:
             created = win.enqueue_urls_to_task_manager(lines)
                 # [TXT 헤드] 목록 배치 카드 1장 — 멤버는 조용히, 표시는 카드가.
                 # 같은 파일은 헤드를 새로 만들지 않는다.
-            try:
+            with guard(Boundary.UI_SLOT, "card_action_coordinator.pick_txt_from_path:217"):
                 if hasattr(win, "task_manager") and created:
                     _dup_txt = None
                     try:
@@ -246,12 +243,8 @@ def pick_txt_from_path(win: Any, path) -> None:
                             seed_batch_card(win.console, _batch, created)
                                 # [T-3] enrich 기동 — 헤드는 즉시 landed, 진실은
                                 # 점진 refresh. (0/m) 선행은 분모 공짜(줄 수).
-                            try:
+                            with guard(Boundary.UI_SLOT, "card_action_coordinator.pick_txt_from_path:249"):
                                 win._enrich_ctrl._start_txt_enrich(_bid)
-                            except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
-                                pass
-            except Exception:  # noqa: BLE001, S110 — 헤드 실패 무시
-                pass
                 # [v4.0.0 Zero Redundancy] 일괄 TXT는 분석 후 데이터가 표시되므로 TUI 배제, F12/파일에만 기록
             raw_log.raw(
                 "txt",
@@ -277,11 +270,9 @@ def clear_finished(win: Any) -> int:
         return 0
     n = 0
     for tid in ids:
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator.clear_finished:280"):
             handle_card_action(win, "abort", tid)
             n += 1
-        except Exception:  # noqa: BLE001, S110 — 개별 실패 무시
-            pass
     return n
 
 
@@ -296,21 +287,15 @@ def _act_start(win, task, task_id) -> None:
     except Exception:  # noqa: BLE001 — 판정 실패 시 종전 경로
         direct_ok = False
     if direct_ok:
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start:299"):
             from minint.ui.task_card_console import refresh_task_card
 
             refresh_task_card(win.console, task)
-        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-            pass
         return
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start:306"):
         win.action_bar.url_input.setText(task.url)
-    except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start:310"):
         win.toggle_download()
-    except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
-        pass
 
 
 def _act_start_retry(win, task, task_id) -> None:
@@ -324,34 +309,26 @@ def _act_start_retry(win, task, task_id) -> None:
     except Exception:  # noqa: BLE001 — 판정 실패 시 종전 경로
         retry_ok = False
     if retry_ok:
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start_retry:327"):
             from minint.ui.task_card_console import refresh_task_card
 
             refresh_task_card(win.console, task)
-        except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-            pass
         return
     # 입력에 URL을 걸고 토글 — 미분석이면 분석 체이닝, 분석済み면 시작.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start_retry:335"):
         win.action_bar.url_input.setText(task.url)
-    except Exception:  # noqa: BLE001, S110 — 입력 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start_retry:339"):
         win.toggle_download()
-    except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
-        pass
 
 
 def _act_pause(win, task, task_id) -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_pause:346"):
         win.download_coord.pause_download()
-    except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
-        pass
 
 
 def _recall_card(win, task, task_id) -> None:
     """카드 3줄 회수 — pick 앵커·카드·스펙줄 정리 (삭제 본체는 별도)."""
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._recall_card:354"):
         from minint.ui.task_card_console import (
             card_line_id,
             remove_task_card,
@@ -362,8 +339,6 @@ def _recall_card(win, task, task_id) -> None:
         win._remove_owned_spec_line("task", task_id)
         # [Per-task Log] 카드와 함께 로그도 사라진다 (메모리 수명 동일).
         win.forget_card_log(task_id)
-    except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
-        pass
 
 
 def _abort_terminal(win, task, task_id) -> None:
@@ -375,7 +350,7 @@ def _abort_terminal(win, task, task_id) -> None:
 def _abort_analyzing(win, task, task_id) -> None:
     # 제거 + 진행 중 분석이 우리 URL이면 함께 유기 (입력은 보존).
     win.task_manager.remove_task(task_id)
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._abort_analyzing:378"):
         from minint.core.url_normalizer import strip_playlist_context
 
         base = getattr(win, "base_anim_url", "") or ""
@@ -386,25 +361,19 @@ def _abort_analyzing(win, task, task_id) -> None:
             win._disarm_analysis_watchdog()
             # 유기된 분석의 슬롯은 결과가 안 온다 — 여기서 닫는다.
             win._clear_analysis_progress_slot()
-    except Exception:  # noqa: BLE001, S110 — 유기 실패 무시
-        pass
     _recall_card(win, task, task_id)
 
 
 def _abort_paused(win, task, task_id) -> None:
     # PAUSED는 ABORTED 마감 (재[x]로 제거).
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._abort_paused:396"):
         if getattr(getattr(win, "ctrl", None), "running", False):
             win.ctrl.request_cancel()
-    except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._abort_paused:401"):
         win.task_manager.abort_task(task_id)
         from minint.ui.task_card_console import finalize_task_card
 
         finalize_task_card(win.console, task)
-    except Exception:  # noqa: BLE001, S110 — 마감 실패 무시
-        pass
 
 
 def _act_abort(win, task, task_id) -> None:
@@ -425,27 +394,21 @@ def _act_abort(win, task, task_id) -> None:
     elif task.state == TaskState.PAUSED:
         _abort_paused(win, task, task_id)
     else:
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_abort:428"):
             win.download_coord.abort_download()
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
 
 
 def _act_copy(win, task, task_id) -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_copy:435"):
         from PySide6.QtWidgets import QApplication
 
         QApplication.clipboard().setText(task.url)
-    except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
-        pass
 
 
 def _act_log(win, task, task_id) -> None:
     """카드 log — 그 태스크의 상세 로그 (통합 F12가 아니다)."""
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_log:445"):
         win.open_task_log(task_id, getattr(task, "title", "") or "")
-    except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
-        pass
 
 
 def _act_folder(win, task, task_id) -> None:
@@ -468,44 +431,36 @@ def _act_play(win, task, task_id) -> None:
     import os as _os
 
     if task.file_path and _os.path.exists(task.file_path):
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_play:471"):
             from minint.infra.os_platform import play_file
 
             play_file(task.file_path)
-        except Exception:  # noqa: BLE001, S110 — 파일 열기 실패 무시
-            pass
 
 
 def _act_options(win, task, task_id) -> None:
     if not task.url:
         return
     # fmt 토글 — 열려 있으면 닫고, 닫혀 있으면 연다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_options:483"):
         from minint.control.state import AppPhase
 
         if win.get_current_app_state() == AppPhase.PICKING:
             win._cancel_pick()
             return
-    except Exception:  # noqa: BLE001, S110 — 상태 조회 실패 무시
-        pass
     if hasattr(win, "_start_pick_flow"):
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_options:492"):
             win._start_pick_flow(task.url)
-        except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
-            pass
 
 
 def _act_save(win, task, task_id) -> None:
     if not task.url:
         return
     # [sav] 저장 확정 — 이 카드 표가 열려 있을 때만 동작한다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_save:502"):
         if win._task_pick_open(task_id):
             ctrl = getattr(win, "_format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
-    except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
-        pass
 
 
 _CARD_ACTIONS = {
@@ -545,7 +500,7 @@ def _batch_excluded_urls(batch) -> tuple[list, dict]:
 
     vids = _batch_selected_videos(batch)
     counts = {"live": 0, "ended": 0, "upcoming": 0, "dead": 0}
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._batch_excluded_urls:548"):
         _flagged: dict = {}
         for _e in list(getattr(batch, "entries", None) or []):
             if not isinstance(_e, dict) or not _e.get("url"):
@@ -568,15 +523,13 @@ def _batch_excluded_urls(batch) -> tuple[list, dict]:
                 else:
                     _kept.append(_u)
             vids = _kept
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 제외 없음
-        pass
     return vids, counts
 
 
 def _batch_announce_excluded(win, batch, counts) -> None:
     if not any(counts.values()):
         return
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._batch_announce_excluded:579"):
         from minint.foundation.diagnostics import log_emitter_service as _le
         from minint.foundation.diagnostics import raw_log_handler as _raw
 
@@ -602,8 +555,6 @@ def _batch_announce_excluded(win, batch, counts) -> None:
                 getattr(batch, "platform", "") or "YT",
                 f"{_msg} :: {batch.batch_id}"),
             to_tui=False)
-    except Exception:  # noqa: BLE001, S110 — 고지 실패 무시
-        pass
 
 
 def _bact_start(win, tm, batch, batch_id) -> None:
@@ -618,14 +569,12 @@ def _bact_start(win, tm, batch, batch_id) -> None:
         # 전원 제외면 토글 폴백 금지 — 빈손 분석으로 엉뚱한 카드가 난다.
         if any((counts or {}).values()):
             return
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_start:621"):
             win.toggle_download()
-        except Exception:  # noqa: BLE001, S110 — 토글 실패 무시
-            pass
         return
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_start:626"):
         tasks = win.enqueue_urls_to_task_manager(vids)
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_start:628"):
             _tmap: dict = {}
             for _e in list(getattr(batch, "entries", None) or []):
                 if isinstance(_e, dict) and _e.get("url"):
@@ -637,26 +586,18 @@ def _bact_start(win, tm, batch, batch_id) -> None:
             for _t in tasks or []:
                 if not _t.title and _t.url in _tmap and _tmap[_t.url]:
                     _t.title = _tmap[_t.url]
-        except Exception:  # noqa: BLE001, S110 — 제목 실패 무시
-            pass
         win._start_download(
             vids, getattr(batch, "v_id", None) or "auto",
             getattr(batch, "a_id", None) or "auto",
         )
-    except Exception:  # noqa: BLE001, S110 — 기동 실패 무시
-        pass
 
 
 def _bact_pause(win, tm, batch, batch_id) -> None:
     # 대기 중 자동 재시도는 사용자 중지가 이긴다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_pause:652"):
         win.download_coord._cancel_retry_waits(batch_id)
-    except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_pause:656"):
         win.download_coord.pause_download()
-    except Exception:  # noqa: BLE001, S110 — 중지 실패 무시
-        pass
 
 
 def _bact_abort(win, tm, batch, batch_id) -> None:
@@ -671,11 +612,9 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
     # 사라지고 빈자리는 다른 카드가 메운다 (파일 삭제 아님).
     if not active:
         # [T-3] enrich 중 파기면 드라이버 먼저 멈춘다.
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:674"):
             win._stop_txt_enrich(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:678"):
             from minint.ui.task_card_console import (
                 batch_line_id,
                 remove_batch_card,
@@ -684,22 +623,14 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
             win._close_pick_if_anchored(batch_line_id(batch_id, 4))
             remove_batch_card(win.console, batch)
             win.forget_card_log(f"batch:{batch_id}")
-        except Exception:  # noqa: BLE001, S110 — 줄 제거 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:689"):
             if getattr(win, "_entry_batch_id", None) == batch_id:
                 win._entry_batch_id = None
-        except Exception:  # noqa: BLE001, S110 — 연결 정리 실패 무시
-            pass
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:694"):
             tm.discard_batch(batch_id)
-        except Exception:  # noqa: BLE001, S110 — 파기 실패 무시
-            pass
     else:
-        try:
+        with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:699"):
             win.download_coord.abort_download()
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
 
 
 def _bact_retry(win, tm, batch, batch_id) -> None:
@@ -711,11 +642,9 @@ def _bact_retry(win, tm, batch, batch_id) -> None:
 def _bact_select(win, tm, batch, batch_id) -> None:
     # [목록 ENTRY] 배치 보유 entries로 연다 (제목·시간 보존).
     # 없으면(구 배치) 멤버 URL로 폴백한다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_select:714"):
         win._entry_batch_id = batch.batch_id
-    except Exception:  # noqa: BLE001, S110 — 연결 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_select:718"):
         _bent = list(getattr(batch, "entries", None) or [])
         if _bent:
             win._open_entry({
@@ -723,57 +652,45 @@ def _bact_select(win, tm, batch, batch_id) -> None:
                 "expanded": dict(getattr(batch, "expanded", None) or {}),
             })
             return
-    except Exception:  # noqa: BLE001, S110 — 보유분 실패 시 폴백
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_select:728"):
         urls = [t.url for t in tm.batch_members(batch_id) if t.url]
         if urls:
             win._open_batch_entry(list(urls))
-    except Exception:  # noqa: BLE001, S110 — 선택기 실패 무시
-        pass
 
 
 def _bact_save(win, tm, batch, batch_id) -> None:
     # [sav] 저장 확정 — 이 배치 표가 열려 있을 때만 동작한다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_save:738"):
         if win._batch_pick_open(batch_id):
             ctrl = getattr(win, "_format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
-    except Exception:  # noqa: BLE001, S110 — 확정 실패 무시
-        pass
 
 
 def _bact_folder_play(win, tm, batch, batch_id) -> None:
     # [③ 배치 play] 배치 재생은 없다 — 전체완료 [>]는 폴더로 간다.
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_folder_play:749"):
         _open(win.cfg.get("download_path", ""))
-    except Exception:  # noqa: BLE001, S110 — 탐색기 실패 무시
-        pass
 
 
 def _bact_log(win, tm, batch, batch_id) -> None:
     """배치 log — 배치 이벤트 + 멤버 로그를 순서대로."""
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_log:757"):
         win.open_batch_log(
             batch_id,
             getattr(batch, "title", "") or "",
             member_ids=list(getattr(batch, "member_ids", []) or []),
         )
-    except Exception:  # noqa: BLE001, S110 — 로그창 실패 무시
-        pass
 
 
 def _bact_copy(win, tm, batch, batch_id) -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_copy:768"):
         from PySide6.QtWidgets import QApplication
 
         members = tm.batch_members(batch_id)
         QApplication.clipboard().setText(
             batch.source_url or (members[0].url if members else "")
         )
-    except Exception:  # noqa: BLE001, S110 — 클립보드 실패 무시
-        pass
 
 
 _BATCH_ACTIONS = {
