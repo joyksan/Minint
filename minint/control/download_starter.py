@@ -14,6 +14,7 @@ from minint.core.task_model import needs_pot as _needs_pot
 from minint.core.url_normalizer import same_target
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics import raw_log_handler as raw_log
+from minint.foundation.errors import Boundary, guard
 
 
 class DownloadStarter:
@@ -27,10 +28,8 @@ class DownloadStarter:
         win = self._coord.win
         # [명시 우선] 새 기동은 대기 중 자동 재시도를 취소한다 (좀비 방지).
         # _fire_retry는 자기 대기를 먼저 소비하므로 영향 없다.
-        try:
+        with guard(Boundary.NETWORK, "download_starter._validate_start_targets:30"):
             self._coord._cancel_retry_waits()
-        except Exception:  # noqa: BLE001, S110 — 취소 실패 무시
-            pass
         # [v3.8.0 2차 방어선] 워커 구동 직전 URL 재검증
         bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
         if bad:
@@ -81,11 +80,9 @@ class DownloadStarter:
                         t.state = TaskState.DOWNLOADING
                     # 게이트 통과분 표시 — 틱 전 L3이 서버 상태를 말한다.
                     # pot_wait 해제는 transition_to가 담당한다.
-                    try:
+                    with guard(Boundary.NETWORK, "download_starter._mark_start_tasks:84"):
                         if _needs_pot(getattr(t, "info", None)):
                             t.gated = True
-                    except Exception:  # noqa: BLE001, S110 — 표시 실패 무시
-                        pass
                     started_tasks.append(t)
                     self._emit_dl_start(t)
             started_task = started_tasks[0] if started_tasks else None
@@ -97,7 +94,7 @@ class DownloadStarter:
         TUI에는 내지 않는다. 카드가 이미 DOWNLOADING을 말하고 있고,
         HUD 줄 정책상 태스크별 시작줄은 소음이다.
         """
-        try:
+        with guard(Boundary.NETWORK, "download_starter._emit_dl_start:100"):
             from minint.pipeline.progress_emitter_service import task_dl_slot
 
             _ev = log_emitter.emit_dl(
@@ -114,8 +111,6 @@ class DownloadStarter:
                 "dl", _ev, to_tui=False,
                 component_id=task_dl_slot(task.task_id),
             )
-        except Exception:  # noqa: BLE001, S110 — 표식 실패가 기동을 막지 않음
-            pass
 
     def _reap_orphan_downloads(self, started_tasks) -> None:
         """고아 정리 (R-5a) — 이번 기동에 안 탄 DOWNLOADING은 죽은 워커분.
@@ -126,17 +121,15 @@ class DownloadStarter:
         """
         win = self._coord.win
         if hasattr(win, "task_manager") and started_tasks is not None:
-            try:
+            with guard(Boundary.NETWORK, "download_starter._reap_orphan_downloads:129"):
                 _live_ids = {t.task_id for t in started_tasks}
                 for _t in win.task_manager.list_tasks():
                     if _t.state != TaskState.DOWNLOADING:
                         continue
                     if _t.task_id in _live_ids:
                         continue
-                    try:
+                    with guard(Boundary.NETWORK, "download_starter._reap_orphan_downloads:136"):
                         win.task_manager.abort_task(_t.task_id)
-                    except Exception:  # noqa: BLE001, S110 — 전이 실패 무시
-                        pass
                     from minint.control.card_events import emit_card, pick_open_of
 
                     emit_card("finalize", task_id=_t.task_id)
@@ -147,8 +140,6 @@ class DownloadStarter:
                     if _ob is not None:
                         emit_card("refresh", batch_id=_ob.batch_id,
                                   pick_open=pick_open_of(win, "batch", _ob.batch_id))
-            except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-                pass
 
     def _seed_start_ticks(self, targets, first_url, started_task, _epoch):
         """기동 틱 시드 (R-5b) — live 판정 + 2종 진행줄. live_hint 반환.
@@ -269,13 +260,11 @@ class DownloadStarter:
             if _adopted is not None:
                 _batch_id = _adopted.batch_id
                 worker_cfg["batch_id"] = _batch_id
-                try:
+                with guard(Boundary.NETWORK, "download_starter._adopt_start_batch:272"):
                     win.task_manager.attach_members(
                         _batch_id, [t.task_id for t in started_tasks]
                     )
                     _adopted.selected = sorted(_want)
-                except Exception:  # noqa: BLE001, S110 — 귀속 실패 무시
-                    pass
                 if len(targets or []) > 1 and len(started_tasks) > 1:
                     worker_cfg["member_map"] = {
                         t.url: t.task_id for t in started_tasks if t.url
@@ -283,7 +272,7 @@ class DownloadStarter:
                     # [플리 폴더] 배치 멤버는 배치명 폴더로 — _download_subdir가
                     # item metadata.playlist를 읽는다. 단일 다운로드는 평시 경로.
                     # 중첩(페이지 하위 플리)은 멤버별 2단, 그 외 배치 1단 폴백.
-                    try:
+                    with guard(Boundary.NETWORK, "download_starter._adopt_start_batch:286"):
                         from minint.core.batch_query import batch_playlist_map
 
                         _pmap = batch_playlist_map(_adopted)
@@ -294,8 +283,6 @@ class DownloadStarter:
                         if _pl_title or _pl_url:
                             worker_cfg["playlist"] = {
                                 "title": _pl_title, "url": _pl_url}
-                    except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
-                        pass
                 from minint.control.card_events import emit_card, pick_open_of
 
                 emit_card("refresh", batch_id=_batch_id,
@@ -332,14 +319,12 @@ class DownloadStarter:
             was_paused)
 
         if not is_same_batch:
-            try:
+            with guard(Boundary.NETWORK, "download_starter._start_download:335"):
                 _detach = getattr(getattr(win, "console", None),
                                   "detach_batch_slots", None)
                 if callable(_detach):
                     _detach()
-            except Exception:  # noqa: BLE001, S110 — 굳히기 실패 무시
-                pass
-            try:
+            with guard(Boundary.NETWORK, "download_starter._start_download:342"):
                 if getattr(win, "_dl_epoch_used", False):
                     win._dl_epoch = int(getattr(win, "_dl_epoch", 0) or 0) + 1
                 else:
@@ -349,8 +334,6 @@ class DownloadStarter:
                 win._last_dl_aborted = False
                 win._last_dl_failed = False
                 win._last_dl_paused = False
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
         else:
             win._last_dl_aborted = False
             win._last_dl_failed = False
@@ -375,7 +358,7 @@ class DownloadStarter:
         worker_cfg = copy.deepcopy(win.cfg)
         _adopted, _batch_id = self._adopt_start_batch(
             started_tasks, targets, worker_cfg)
-        try:
+        with guard(Boundary.NETWORK, "download_starter._start_download:378"):
             worker_cfg["_slot_epoch"] = _epoch
             # [TaskSlot] 단일 경로 워커에도 태스크를 운반 — 틱이 epoch 대신
             # 태스크 슬롯으로 귀속된다. 미매칭은 epoch 호환 유지.
@@ -405,24 +388,20 @@ class DownloadStarter:
                     )
                     worker_cfg["batch_id"] = _batch_id
                     # [플리 폴더] 구 배치 멤버도 배치명 폴더로 (입양 경로와 동일).
-                    try:
+                    with guard(Boundary.NETWORK, "download_starter._start_download:408"):
                         if str(_title or "").strip() or str(first_url or "").strip():
                             worker_cfg["playlist"] = {
                                 "title": str(_title or "").strip(),
                                 "url": str(first_url or "").strip(),
                             }
-                    except Exception:  # noqa: BLE001, S110 — 폴더 실패 무시
-                        pass
                     from minint.control.card_events import emit_card as _emit
 
                     _emit("seed", batch_id=_batch_id)
                 except Exception:  # noqa: BLE001 — 배치 실패 시 단일 경로 유지
                     _batch_id = None
-        except Exception:  # noqa: BLE001, S110 — 운반 실패 시 0세대(기본 ID)
-            pass
         # [정보 운반] 오프라인 프리필터용 flat 저장자산 — 추가 요청 없음.
         # 제목·길이·업로더·자막 유무를 워커에 실어 디스크와 대조한다.
-        try:
+        with guard(Boundary.NETWORK, "download_starter._start_download:425"):
             _ib = _adopted
             if _ib is None and _batch_id:
                 try:
@@ -435,8 +414,6 @@ class DownloadStarter:
                 _mi = batch_member_info(_ib)
                 if _mi:
                     worker_cfg["member_info"] = _mi
-        except Exception:  # noqa: BLE001, S110 — 운반 실패 무시
-            pass
         win.ctrl.spawn_worker(
             targets,
             worker_cfg,
