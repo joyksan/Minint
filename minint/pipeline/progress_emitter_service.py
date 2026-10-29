@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### progress_emitter.py - DownloadWorker 진행률/헤더 emit 파이프라인
 """다운로드 진행률·완료·헤더 로그의 단일 출처.
 
@@ -54,48 +57,36 @@ def hook(ctx, d):
     # [skip 계약 — hook 목격] 어떤 hook이든 왔다는 사실 자체가 증거다.
     # 병합-레벨 스킵은 hook 없이 성공으로 끝나므로, 무hook+무바이트가
     # 스킵 판정의 한 축이 된다 (아래 _download_vod).
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:57"):
         ctx._hook_seen_any = True
-    except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
-        pass
     status = d.get("status")
     # [skip 계약] 실제 바이트가 흐른 증거. 스킵된 파일에는 hook 이벤트가 없다.
     if d.get("downloaded_bytes"):
-        try:
+        with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:64"):
             ctx._downloaded_any = True
-        except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
-            pass
     # [취소 정리] 현재 기록 중인 임시 파일 — 취소 시 cleanup 대상.
     tmp = d.get("tmpfilename") or d.get("filename")
     if tmp:
-        try:
+        with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:71"):
             ctx._last_tmpfile = tmp
-        except Exception:  # noqa: BLE001, S110 — 상동
-            pass
     if status == "downloading":
         return emit_progress_tick(ctx, d)
     if status == "finished":
         fpath = d.get("filename") or ctx.current_file or ""
         # [P6] 결과 슬롯 클릭-열기용 확정 경로 (병합분은 pp가 최종으로 덮는다).
-        try:
+        with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:80"):
             if fpath:
                 ctx._last_finished_path = fpath
-        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            pass
         # [B7/D-F5] skip 감지 — finished + 바이트 0. 로거 문자열 목격 불필요.
         # 파일 실존 확인은 소비(_download_vod)가 한다. 로거는 원문 통과만.
         if not d.get("downloaded_bytes") and not getattr(ctx, "_downloaded_any", False):
-            try:
+            with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:88"):
                 ctx._hook_skip_file = fpath
-            except Exception:  # noqa: BLE001, S110 — 플래그 실패가 다운로드를 막지 않음
-                pass
         if d.get("downloaded_bytes") or getattr(ctx, "_downloaded_any", False):
             # [P7] 파일 완료 확정 100 — 비행 중 99.9 상한과 짝을 이룬다.
             # 병합 대기 중이면 제목 대신 merging — 100% dwell 설명.
-            try:
+            with guard(Boundary.UI_SLOT, "progress_emitter_service.hook:95"):
                 ctx._last_pct = 100.0
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
             if getattr(ctx, "_merge_expected", False):
                 fin_msg = _state_msg(
                     ctx, "merging...",
@@ -210,7 +201,7 @@ def dl_slot(ctx) -> str:
     멤버 매핑(current_url → 멤버 태스크)이 있으면 멤버 슬롯을 우선한다.
     task_id가 있으면 태스크 슬롯, 둘 다 없으면 epoch 유지.
     """
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.dl_slot:213"):
         from minint.core.url_normalizer import same_target
 
         member_map = getattr(ctx, "member_map", None) or {}
@@ -219,8 +210,6 @@ def dl_slot(ctx) -> str:
             for url, tid in member_map.items():
                 if tid and same_target(url, current_url):
                     return task_dl_slot(tid)
-    except Exception:  # noqa: BLE001, S110 — 판정 실패 시 하위 분기
-        pass
     task_id = _task_of(ctx)
     if task_id:
         return task_dl_slot(task_id)
@@ -302,7 +291,7 @@ def _normalized_pct(ctx, done, total, filename):
         seen_marker = "_pct_target_idx" in vars(ctx)
     except TypeError:
         seen_marker = getattr(ctx, "_pct_target_idx", None) is not None
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service._normalized_pct:305"):
         if seen_marker:
             if cur_idx != getattr(ctx, "_pct_target_idx", None):
                 ctx._pct_target_idx = cur_idx
@@ -312,22 +301,16 @@ def _normalized_pct(ctx, done, total, filename):
                 ctx._prev_bytes = None
         else:
             ctx._pct_target_idx = cur_idx
-    except Exception:  # noqa: BLE001, S110 — 마커 실패 시 계산 계속
-        pass
     prev = getattr(ctx, "_prev_bytes", None)
     prev_file = getattr(ctx, "_prev_file", None)
     if filename and filename != prev_file:
         if prev:
             base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
-            try:
+            with guard(Boundary.UI_SLOT, "progress_emitter_service._normalized_pct:322"):
                 ctx._done_base = base + float(prev[1] or 0.0)
-            except Exception:  # noqa: BLE001, S110 — 누적 실패 시 per-file로
-                pass
-        try:
+        with guard(Boundary.UI_SLOT, "progress_emitter_service._normalized_pct:326"):
             ctx._prev_file = filename
             ctx._prev_bytes = (done, total)
-        except Exception:  # noqa: BLE001, S110 — 상동
-            pass
     base = float(getattr(ctx, "_done_base", 0.0) or 0.0)
     if not (total or 0):
         frozen = max(0.0, float(getattr(ctx, "_last_pct", 0.0) or 0.0))
@@ -403,10 +386,8 @@ def emit_progress_tick(ctx, d):
     else:
         ctx._prev_bytes = (done, total)
     ctx._last_pct = pct
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.emit_progress_tick:406"):
         ctx._last_speed = speed_s
-    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-        pass
 
     # [4줄 계약] 바줄 msg는 상태가 본체 — 제목은 다중일 때만 구분용 접두.
     # 단일이면 "downloading..."만 (제목 금지). 다중이면 "<제목> · downloading...".
@@ -414,10 +395,8 @@ def emit_progress_tick(ctx, d):
 
     title = _os.path.basename(filename) if filename else ""
     if title:
-        try:
+        with guard(Boundary.UI_SLOT, "progress_emitter_service.emit_progress_tick:417"):
             ctx._last_title = title
-        except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-            pass
     tick_msg = _state_msg(ctx, "downloading...", title)
     # [E-2 발행 게이트] 1Hz + 동내용 억제 — ingestion(위)은 매 콜백 살린다.
     # [소용량] 5pct 이상 진행이면 0.1s 하한으로 조기 발행 — 작은 파일도
@@ -431,12 +410,10 @@ def emit_progress_tick(ctx, d):
     _sig = (tick_msg, round(pct, 1), speed_s)
     if _sig == getattr(ctx, "_last_tick_sig", None):
         return
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.emit_progress_tick:434"):
         ctx._last_tick_t = now
         ctx._last_tick_sig = _sig
         ctx._last_tick_pct = pct
-    except Exception:  # noqa: BLE001, S110 — 게이트 기록 실패 무시
-        pass
     raw_log.raw("dl", "progress_tick", to_tui=False, is_progress=True)
     # [브랜드 1회] opener(분석카드·▪줄) 뒤의 후속줄은 블랭크.
     _tick = emit_dl(
@@ -516,18 +493,14 @@ def emit_member_done(ctx, url: str) -> None:
         _ev = emit_event("DL", "DONE", _dl_platform(url), "done")
     except Exception:  # noqa: BLE001 — 발행 실패 시 생략
         return
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.emit_member_done:519"):
         _path = (getattr(ctx, "_pp_last_file", None)
                  or getattr(ctx, "_last_finished_path", None))
         if _path:
             _ev.media_ref = str(_path)
-    except Exception:  # noqa: BLE001, S110 — 참조 실패 무시
-        pass
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.emit_member_done:526"):
         raw_log.raw("dl", _ev, to_tui=True, component_id=_slot,
                     is_progress=False)
-    except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-        pass
 
 
 ### [v3.8.0] yt-dlp 분리 포맷 스트림 조각 은닉 — 호출부 명시 (R1)
@@ -566,10 +539,8 @@ def pp_hook(ctx, d):
     size = os.path.getsize(final) if os.path.exists(final) else 0
     # [결과 1줄 계약] 최종 산출물 줄은 _emit_vod_success가 단독 발행한다.
     # 여기는 F12 기록 + 크기 stash만. TUI에 두 줄(파일줄+제목줄)이 나오던 중복 제거.
-    try:
+    with guard(Boundary.UI_SLOT, "progress_emitter_service.pp_hook:569"):
         ctx._pp_final_size = size
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
     raw_log.raw(
         "dl",
         emit_dl(

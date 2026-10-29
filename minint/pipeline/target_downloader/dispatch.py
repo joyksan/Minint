@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### target_downloader/dispatch.py - 다운로드 디스패처 (메인 엔트리포인트)
 """개별 항목 다운로드 — registry 핸들러 위임 (M1)."""
 from minint.pipeline import progress_emitter_service as _pe
@@ -48,26 +51,16 @@ def download_target(ctx, item, failed_targets, skip_targets=None) -> bool | str:
     # 적재한다 — 정식 dataclass 필드다 (C-2). dispatch 진입마다 같은 리스트를
     # 다시 꽂으므로 항목 간 공유가 깨지지 않는다.
     # (구 동적 주입은 필드 선언으로 대체 — 2026-10-10 실측 AttributeError 종결)
-    try:
+    with guard(Boundary.NETWORK, "dispatch.download_target:51"):
         ctx.failed_targets = failed_targets
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환 (위 리셋 블록과 동일)
-        pass
-    try:
+    with guard(Boundary.NETWORK, "dispatch.download_target:55"):
         ctx._hook_skip_file = ""
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
-    try:
+    with guard(Boundary.NETWORK, "dispatch.download_target:59"):
         ctx._hook_seen_any = False
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
-    try:
+    with guard(Boundary.NETWORK, "dispatch.download_target:63"):
         ctx._downloaded_any = False
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
-    try:
+    with guard(Boundary.NETWORK, "dispatch.download_target:67"):
         ctx._last_tmpfile = None
-    except Exception:  # noqa: BLE001, S110 — 상동
-        pass
     try:
         result = handler.download(ctx, item)
         # [skip 계약] 핸들러가 "skip"을 반환하면 여기서 집계한다.
@@ -104,9 +97,7 @@ def _cleanup_canceled_tmp(ctx) -> None:
     tmp = getattr(ctx, "_last_tmpfile", None)
     if not tmp:
         return
-    try:
+    with guard(Boundary.NETWORK, "dispatch._cleanup_canceled_tmp:107"):
         from minint.foundation.file_utils import cleanup_temp_files
 
         cleanup_temp_files(tmp)
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass

@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### live_recorder.py - 라이브 녹화 파이프라인 (yt-dlp + ffmpeg)
 """유튜브·치지직 라이브를 ffmpeg 자식 프로세스로 녹화한다.
 
@@ -127,10 +130,8 @@ def download_youtube_live(ctx, url):
         raise RuntimeError("live info fail")
 
     # [A-5b] 커버 원천 보관 — audio_only+embed 시 finalize에서 첨부.
-    try:
+    with guard(Boundary.PROCESS, "live_recorder_handler.download_youtube_live:130"):
         ctx._live_thumb_url = _live_thumb_url(info)
-    except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-        pass
 
     stream_urls = []
     if info.get("requested_formats"):
@@ -372,7 +373,7 @@ def _remux_live_output(ctx, out_file):
     if audio_cmd is not None:
         # [변환 표시] 100% 뒤 인코딩 시간 동안 화면이 얼어붙는다 (실측) —
         # 같은 슬롯에 `merging...`을 박고 바는 100%로 둔다.
-        try:
+        with guard(Boundary.PROCESS, "live_recorder_handler._remux_live_output:375"):
             _cv = emit_dl(status="RUN", scope=platform_of_ctx(ctx),
                            stage="LIVE",
                            msg=f"merging... ({target_ext})",
@@ -380,8 +381,6 @@ def _remux_live_output(ctx, out_file):
             _cv.is_continuation = True
             raw_log.raw("dl", _cv, to_tui=True,
                         component_id=dl_slot(ctx), is_progress=True)
-        except Exception:  # noqa: BLE001, S110 — 표시 실패가 변환을 막지 않음
-            pass
     try:
         subprocess.run(cmd, capture_output=True, check=True, timeout=120, env=sanitized_spawn_env(), **spawn_kwargs())
         if not os.path.getsize(staging):
@@ -390,12 +389,10 @@ def _remux_live_output(ctx, out_file):
         if os.path.abspath(out_file) != os.path.abspath(out_path):
             os.remove(out_file)
         # [A-5b 커버] 오디오 전용 + 썸네일 ON이면 커버 첨부 (mp3/mkv만, 조용히).
-        try:
+        with guard(Boundary.PROCESS, "live_recorder_handler._remux_live_output:393"):
             if bool((getattr(ctx, "cfg", None) or {}).get("audio_only")) and getattr(ctx, "cfg", None).get("embed_thumbnail"):
                 attach_audio_thumbnail(
                     ctx, out_path, getattr(ctx, "_live_thumb_url", "") or "")
-        except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
-            pass
         return out_path
     except Exception as ex:  # noqa: BLE001 — remux 실패 시 raw 버스 기록 후 None
         raw_log.raw(
@@ -632,14 +629,12 @@ def _kill_live_proc(proc, ctx, why: str) -> None:
             "LIVE", "LIVE", "live kill failed", f"{type(ex).__name__}: {ex}",
         ), to_tui=False)
         return
-    try:
+    with guard(Boundary.PROCESS, "live_recorder_handler._kill_live_proc:635"):
         if proc.poll() is None:
             raw_log.raw("LIVE", emit_error_standard(
                 "LIVE", "LIVE", "live recorder still alive after kill",
                 f"{why} — check F12/process list",
             ), to_tui=False)
-    except Exception:  # noqa: BLE001, S110 — 확인 실패 무시
-        pass
 
 
 def _read_stdout(proc, stdout_queue) -> None:

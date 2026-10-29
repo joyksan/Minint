@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### target_downloader/flatten.py - 재생목록/채널 평탄화
 """재생목록/채널 URL을 개별 동영상 ClassifiedTarget 리스트로 평탄화."""
 # [P3-15b] `import yt_dlp` 제거 — `infra.ytdlp_runner.extract_info`로 전환.
@@ -102,7 +105,7 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
         # 1단계 ItemClassifier에 위임하여 TriState(None) 메타데이터 보존 객체 생성
         classified = ItemClassifier.classify(target_url, raw_info=e)
         if pl_title:
-            try:
+            with guard(Boundary.UI_SLOT, "flatten._flatten:105"):
                 meta = getattr(classified, "metadata", None)
                 if isinstance(meta, dict):
                     meta["playlist"] = {
@@ -111,8 +114,6 @@ def _flatten(ctx, url: str) -> list[ClassifiedTarget]:
                         "index": n,
                         "count": len(entries),
                     }
-            except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                pass
         targets.append(classified)
 
     return targets
@@ -230,7 +231,7 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
                 if _v and isinstance(_m, dict):
                     _vid_index.setdefault(_v, _m)
         for _item in expanded:
-            try:
+            with guard(Boundary.UI_SLOT, "flatten.expand_targets:233"):
                 _meta = getattr(_item, "metadata", None)
                 if not isinstance(_meta, dict) or _meta.get("playlist"):
                     continue
@@ -253,7 +254,5 @@ def expand_targets(ctx) -> list[ClassifiedTarget]:
                     continue
                 if _pl_title or _pl_url:
                     _meta["playlist"] = {"title": _pl_title, "url": _pl_url}
-            except Exception:  # noqa: BLE001, S110 — 항목 실패 무시
-                pass
 
     return expanded
