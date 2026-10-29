@@ -6,27 +6,25 @@ TaskCardEvent로 버스에 싣고, view(main_window 구독자)가 해소한다.
 """
 from __future__ import annotations
 
+from minint.foundation.errors import Boundary, guard
+
 
 def emit_card(op: str, task_id: str = "", batch_id: str = "",
               pick_open: bool = False) -> None:
-    try:
+    with guard(Boundary.UI_SLOT, "card_events.emit_card:12"):
         from minint.core.event_bus import TaskCardEvent, get_bus
 
         get_bus().emit(TaskCardEvent(
             op=op, task_id=task_id, batch_id=batch_id,
             pick_open=pick_open))
-    except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-        pass
 
 
 def pick_open_of(win, kind: str, _id: str) -> bool:
     """pick 열림 판정 — 기존 호출부 관용구 단일화 (X-1)."""
-    try:
+    with guard(Boundary.UI_SLOT, "card_events.pick_open_of:24"):
         fn = getattr(
             win, "_batch_pick_open" if kind == "batch" else "_task_pick_open",
             None)
         if callable(fn):
             return bool(fn(_id))
-    except Exception:  # noqa: BLE001, S110 — 판정 무시
-        pass
     return False
