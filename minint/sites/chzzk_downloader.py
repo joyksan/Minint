@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### target_downloader/chzzk.py - 치지직 VOD/클립/라이브 다운로드
 """치지직 VOD/클립/라이브 직접 HTTP 스트림 다운로드."""
 import os
@@ -53,10 +56,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
         except Exception:  # noqa: BLE001 — 구 ctx 호환
             return False
 
-    try:
+    with guard(Boundary.NETWORK, "chzzk_downloader._http_download:56"):
         ctx._last_tmpfile = out_path
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
 
     from minint.sites.chzzk import ChzzkHandler
 
@@ -159,10 +160,8 @@ def _http_download(ctx, url: str, out_path: str) -> bool:
                         for attr in ("_download_watchdog", "_gate_watchdog", "_live_watchdog", "_analysis_watchdog"):
                             wd = getattr(ctx, attr, None)
                             if wd and hasattr(wd, "heartbeat"):
-                                try:
+                                with guard(Boundary.NETWORK, "chzzk_downloader._http_download:162"):
                                     wd.heartbeat()
-                                except Exception:  # noqa: BLE001, S110 — 하트비트 실패는 다운로드 계속
-                                    pass
                                 break
                     if now - last_tick >= 0.5:
                         last_tick = now
@@ -341,10 +340,8 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
         _cont = str(_cfg.get("container") or "").strip().lower()
         _need_post = bool(_cfg.get("audio_only")) or _cont in ("mkv", "webm")
         if _need_post:
-            try:
+            with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:344"):
                 ctx._live_src_acodec = fmt.get("acodec") or "unknown"
-            except Exception:  # noqa: BLE001, S110 — 전달 실패 시 기존 경로
-                pass
             _saved_container = _cfg.get("container", None)
             try:
                 # webm 일반은 mkv에 담는다. cfg는 워커 사설 deepcopy라
@@ -359,28 +356,22 @@ def _download_chzzk(ctx, url: str, content_type: str) -> bool | str:
             except Exception:  # noqa: BLE001, S110 — 후처리 실패 시 원본 유지
                 pass
             finally:
-                try:
+                with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:362"):
                     if _saved_container is None:
                         _cfg.pop("container", None)
                     else:
                         _cfg["container"] = _saved_container
-                except Exception:  # noqa: BLE001, S110 — 복원 실패 무시
-                    pass
         # [4줄 계약] `completed:` 줄 폐지 — 제목 3회 노출의 범인. 클릭 원자
         # 참조는 마감이 들고(finalizer 결론줄) 가므로 열기 기능은 유지된다.
         # [커버] 오디오 전용 + 썸네일 ON이면 커버 첨부 (mp3/mkv만, 조용히).
         if bool(_cfg.get("audio_only")) and _cfg.get("embed_thumbnail"):
-            try:
+            with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:373"):
                 import minint.pipeline.live_recorder_handler as _lr2
 
                 _lr2.attach_audio_thumbnail(
                     ctx, final_path, _chzzk_thumb_url(ch_info))
-            except Exception:  # noqa: BLE001, S110 — 커버 실패 무시
-                pass
-        try:
+        with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk:380"):
             ctx._last_out_path = final_path
-        except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-            pass
         return True
     else:
         _emit_error_log(ctx, url, "stream download failed", ctx.failed_targets)
@@ -422,10 +413,8 @@ def _download_chzzk_live(ctx, url: str) -> bool:
     if not ctx._meta_logged:
         _pe.emit_chzzk_header(ctx, info, fmt)
     # [A-4] 원본 오디오 코덱을 remux에 전달 — 목표와 같으면 복사, 아니면 변환.
-    try:
+    with guard(Boundary.NETWORK, "chzzk_downloader._download_chzzk_live:425"):
         ctx._live_src_acodec = fmt.get("acodec")
-    except Exception:  # noqa: BLE001, S110 — 전달 실패는 기존 copy 경로로
-        pass
     out_file = contain_in_dir(ctx.cfg["download_path"], _chzzk_filename(info, fmt, ctx.cfg, "live"))
     temp_ts, _, _ = _lr.prepare_live_paths(ctx, out_file)
     from minint.infra.components_registry import ffmpeg_bin

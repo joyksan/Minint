@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### target_downloader/youtube_vod.py - 유튜브 VOD 다운로드 (yt-dlp)
 """YouTube VOD 다운로드 — 순정 위임 + PO 토큰 주입.
 
@@ -166,7 +169,7 @@ def _quarantine(path: str) -> bool:
         if os.path.exists(path + ".bad"):
             return False
         os.replace(path, path + ".bad")
-        try:
+        with guard(Boundary.NETWORK, "youtube_vod._quarantine:169"):
             raw_log.raw(
                 "dl",
                 emit_event(
@@ -175,8 +178,6 @@ def _quarantine(path: str) -> bool:
                     f"({os.path.basename(path)})"),
                 to_tui=False,
             )
-        except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-            pass
         return True
     except Exception:  # noqa: BLE001 — 격리 실패 무시
         return False
@@ -274,12 +275,10 @@ def _already_have(ctx, url: str) -> str | None:
             expected = ""
         expected = expected or None
         if expected is None:
-            try:
+            with guard(Boundary.NETWORK, "youtube_vod._already_have:277"):
                 it = getattr(getattr(ctx, "current_item", None), "title", "")
                 if it and str(it).strip().lower() != "untitled":
                     expected = _normalize_title(it) or None
-            except Exception:  # noqa: BLE001, S110 — 생략 계속
-                pass
 
         def _name_ok(path: str) -> bool:
             if expected is None:
@@ -386,10 +385,8 @@ def _ensure_pot_server_ready(ctx, timeout=60.0) -> bool:
     def _heartbeat():
         wd = getattr(ctx, "_download_watchdog", None)
         if wd is not None:
-            try:
+            with guard(Boundary.NETWORK, "youtube_vod._heartbeat:389"):
                 wd.heartbeat()
-            except Exception:  # noqa: BLE001, S110 — 워치독 하트비트 실패는 무시 (POT 준비 계속)
-                pass
 
     try:
         from minint.infra.pot_server_service import (
@@ -561,10 +558,8 @@ def _provision_sync(label: str, component: str | None) -> bool:
     """
     def _heal_tui(evt):
         """heal 줄 — F12로만. TUI는 카드가 말한다 (P1 귀속)."""
-        try:
+        with guard(Boundary.NETWORK, "youtube_vod._heal_tui:564"):
             evt.is_continuation = True
-        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            pass
         raw_log.raw("dl", evt, to_tui=False)
 
     try:
@@ -786,10 +781,8 @@ def _download_vod(ctx, url: str) -> bool | str:
     # [R1] 병합 여부 명시 — hook finished 조각 판정의 유일한 근거.
     # 입력 구조로 직접 판정한다 (audio_only면 단일, 아니면 병합).
     # 자신이 만든 selector 문자열 재매칭 금지 (R6).
-    try:
+    with guard(Boundary.NETWORK, "youtube_vod._download_vod:789"):
         ctx._merge_expected = not bool(ctx.cfg.get("audio_only"))
-    except Exception:  # noqa: BLE001, S110 — 구 ctx 호환
-        pass
     success, result = _try_download(ctx, url)
 
     if not success:
