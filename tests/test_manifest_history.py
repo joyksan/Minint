@@ -26,8 +26,6 @@ import json
 import os
 from dataclasses import asdict
 
-import pytest
-
 from minint.infra.provisioning.manifest import (
     ComponentRecord,
     ProvisionManifest,
@@ -230,79 +228,3 @@ class TestNoReaderYet:
         # writable_base 기준 상대 경로일 뿐이고, 실제 파일이 그 자리에
         # 있다는 보장이 없다(교체 원자성 참조).
         assert rec.install_path == "bin/x"
-
-
-
-
-@pytest.mark.skip(reason="Legacy dl_config.json dependency-state contract removed in v4.0.0")
-class TestStateRootRoundTrip:
-    """SSOT 경로(dl_config.json)에서도 이력이 살아남는다.
-
-    [왜 별도 테스트가 필요한가]
-    manifest는 **이중 기록**한다 — 파일(`provision_manifest.json`)과
-    SSOT(`dl_config.json`의 deps 키). v3.12.7이 manifest 파일을 "구형"으로
-    밀어냈으므로, 이력을 파일에만 쓰면 **읽을 곳이 없다.**
-
-    [실측으로 잡은 함정]
-    첫 구현은 파일에만 이력을 쓰고 SSOT에는 안 썼다. 그 상태에서
-    상태 루트 경로로 로드하면 이력이 조용히 사라졌다.
-    """
-
-    def test_history_written_to_state_file(self, tmp_path, monkeypatch):
-        from minint.foundation import config
-        from minint.infra.provisioning import manifest as manifest_mod
-
-        captured: dict = {}
-
-        # 상태 루트를 고정해 사용자 환경(<앱 상태 루트>)을 건드리지 않는다
-        monkeypatch.setattr(manifest_mod, "_is_state_root", lambda base: True)
-        monkeypatch.setattr(config, "save_state_deps", lambda deps: captured.update(deps))
-        monkeypatch.setattr(config, "load_state_deps", lambda: dict(captured))
-
-        m = ProvisionManifest.load(tmp_path)
-        m.update_component(_rec("ytdlp", "1.0", "sha1"))
-        m.update_component(_rec("ytdlp", "2.0", "sha2"))
-        m.save(tmp_path)
-
-        assert "__history__" in captured, (
-            "SSOT(dl_config.json)에 이력이 없다 — manifest 파일은 곧 지워진다"
-        )
-        assert captured["__history__"]["ytdlp"][0]["version"] == "1.0"
-
-    def test_state_file_load_excludes_meta_key(self, tmp_path, monkeypatch):
-        """`__history__`는 컴포넌트로 오인되지 않아야 한다.
-
-        [실측으로 잡은 함정] 이걸 안 빠지면 `ComponentRecord(**{'name':..., ...})`가
-        list 값을 받아 TypeError가 나고, load()가 조용히 fallback으로 떨어진다 —
-        **사용자에게는 "상태 파일이 손상됐다"는 잘못된 진단**이 보인다.
-        """
-        from minint.foundation import config
-        from minint.infra.provisioning import manifest as manifest_mod
-
-        state = {
-            "ytdlp": asdict(_rec("ytdlp", "2.0", "sha2")),
-            "__history__": {"ytdlp": [asdict(_rec("ytdlp", "1.0", "sha1"))]},
-        }
-        monkeypatch.setattr(manifest_mod, "_is_state_root", lambda base: True)
-        monkeypatch.setattr(config, "load_state_deps", lambda: dict(state))
-
-        m = ProvisionManifest.load(tmp_path)
-
-        assert set(m.components) == {"ytdlp"}, (
-            f"메타 키가 컴포넌트로 들어갔다: {sorted(m.components)}"
-        )
-        assert [r.version for r in m.get_history("ytdlp")] == ["1.0"]
-
-    def test_legacy_state_file_without_history_loads(self, tmp_path, monkeypatch):
-        """구버전 SSOT(__history__ 없음)도 정상 로드된다."""
-        from minint.foundation import config
-        from minint.infra.provisioning import manifest as manifest_mod
-
-        state = {"ytdlp": asdict(_rec("ytdlp", "2.0", "sha2"))}
-        monkeypatch.setattr(manifest_mod, "_is_state_root", lambda base: True)
-        monkeypatch.setattr(config, "load_state_deps", lambda: dict(state))
-
-        m = ProvisionManifest.load(tmp_path)
-
-        assert m.get_record("ytdlp").version == "2.0"
-        assert m.get_history("ytdlp") == []
