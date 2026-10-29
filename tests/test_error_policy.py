@@ -1,5 +1,7 @@
 """오류 경계 정책 — guard()가 삼키는 대신 기록하는지 고정한다."""
+import ast
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -55,3 +57,16 @@ def test_boundary_has_four_policy_kinds() -> None:
         "process",
         "persistence",
     }
+
+
+def test_no_bare_pass_in_except_handlers() -> None:
+    root = Path(__file__).resolve().parents[1] / "minint"
+    offenders = []
+    for path in sorted(root.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ExceptHandler):
+                continue
+            if len(node.body) == 1 and isinstance(node.body[0], ast.Pass):
+                offenders.append(f"{path.relative_to(root)}:{node.lineno}")
+    assert not offenders, "except: pass 대신 guard()/suppress()를 쓰세요: " + ", ".join(offenders)
