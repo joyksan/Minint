@@ -19,13 +19,13 @@ class PickSpecMixin:
         """확정줄 소유 태스크 기록 — [x] 때 함께 치운다 (고아 방지)."""
         win = self.win
         with guard(Boundary.UI_SLOT, "pick_spec._note_spec_owner_for_url:20"):
-            if not url or not hasattr(win, "_task_matching_url"):
+            if not url or not hasattr(self, "_task_matching_url"):
                 return
-            t = win._task_matching_url(str(url))
+            t = self._task_matching_url(str(url))
             if t is None:
                 return
             win._spec_owner = (
-                win._spec_component_id(), "task", t.task_id)
+                self._spec_component_id(), "task", t.task_id)
 
 
     def _remove_owned_spec_line(self, kind: str, ref: str | None) -> None:
@@ -38,7 +38,7 @@ class PickSpecMixin:
             spec_id, okind, oref = owner
             if okind != kind or oref != ref:
                 return
-            if spec_id != win._spec_component_id():
+            if spec_id != self._spec_component_id():
                 return
             remove = getattr(getattr(win, "console", None),
                              "remove_component", None)
@@ -60,14 +60,14 @@ class PickSpecMixin:
             v_id = getattr(ctrl, "selected_video_id", "")
             a_id = getattr(ctrl, "selected_audio_id", "")
             # (delegate 경유 — fake override와 prod 동일 경로)
-            win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
-            sync = getattr(win, "_sync_pick_ids_to_tasks", None)
+            self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+            sync = getattr(self, "_sync_pick_ids_to_tasks", None)
             if callable(sync):
                 sync(v_id, a_id)
             with guard(Boundary.UI_SLOT, "pick_spec._refresh_pick_spec:70"):
-                _note = getattr(win, "_note_spec_owner_for_url", None)
+                _note = getattr(self, "_note_spec_owner_for_url", None)
                 if callable(_note):
-                    _note(win._pick_ctrl._pick_first_url())
+                    _note(self._pick_first_url())
 
 
     def _spec_component_id(self) -> str:
@@ -149,4 +149,4 @@ class PickSpecMixin:
                 full_spans = None
             # 슬롯이 없으면(카드 단일화 이후 정상) 조용히 끝낸다 —
             # 여기서 append로 새로 만들면 구 카드가 되살아난다.
-            replace_component(win._spec_component_id(), display, spans=full_spans)
+            replace_component(self._spec_component_id(), display, spans=full_spans)

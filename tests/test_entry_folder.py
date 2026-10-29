@@ -1,6 +1,8 @@
 """ENTRY-6 — 플리 폴더 감싸기 + 인덱스 prefix (결정 13·14)."""
 from types import SimpleNamespace
 
+from tests.support import call_view
+
 
 def _ctx(dl_path, playlist=None, index_on=False):
     from minint.pipeline.dl_context import DownloadContext
@@ -93,7 +95,6 @@ def test_confirmed_context_maps_top_level_order():
     """P5 fix — 확정 URL → 플리 출처 (순서·개수)."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = _attach_coord(SimpleNamespace(
         extracted_data={
@@ -108,8 +109,7 @@ def test_confirmed_context_maps_top_level_order():
             url_input=SimpleNamespace(text=lambda: "https://u/page")),
         base_anim_url="",
     ))
-    ctx = main_module.MainWindow._confirmed_playlist_context(
-        fake, ["https://youtu.be/b"])
+    ctx = call_view(fake, '_confirmed_playlist_context', ['https://youtu.be/b'])
     assert ctx == {"https://youtu.be/b": {
         "title": "NB Page", "url": "https://u/page",
         "index": 2, "count": 2}}
@@ -119,7 +119,6 @@ def test_confirmed_context_reverse_lookup_nested():
     """P5 fix — 중첩 전개분은 부모 플리로 역조회."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = _attach_coord(SimpleNamespace(
         extracted_data={
@@ -138,8 +137,7 @@ def test_confirmed_context_reverse_lookup_nested():
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",
     ))
-    ctx = main_module.MainWindow._confirmed_playlist_context(
-        fake, ["https://youtu.be/v2"])
+    ctx = call_view(fake, '_confirmed_playlist_context', ['https://youtu.be/v2'])
     assert ctx["https://youtu.be/v2"]["index"] == 2
     assert ctx["https://youtu.be/v2"]["count"] == 2
     assert ctx["https://youtu.be/v2"]["title"] == "pl"
@@ -149,18 +147,15 @@ def test_confirmed_context_empty_without_playlist():
     """P5 fix — 단일·비플리는 빈 dict (폴더 없음)."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = _attach_coord(SimpleNamespace(extracted_data={"is_playlist": False}))
-    assert main_module.MainWindow._confirmed_playlist_context(
-        fake, ["https://youtu.be/a"]) == {}
+    assert call_view(fake, '_confirmed_playlist_context', ['https://youtu.be/a']) == {}
 
 
 def test_wrap_confirmed_targets_preserves_metadata():
     """P5 fix — 확정분은 분류 객체로, 파싱 문자열과 분리."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = _attach_coord(SimpleNamespace(
         extracted_data={
@@ -173,10 +168,10 @@ def test_wrap_confirmed_targets_preserves_metadata():
         base_anim_url="",
     ))
     fake._confirmed_playlist_context = lambda urls: (
-        main_module.MainWindow._confirmed_playlist_context(fake, urls))
+        call_view(fake, '_confirmed_playlist_context', urls))
     fake._wrap_confirmed_targets = lambda targets: (
-        main_module.MainWindow._wrap_confirmed_targets(fake, targets))
-    out = fake._wrap_confirmed_targets(["https://youtu.be/a", "https://youtu.be/b"])
+        call_view(fake, '_wrap_confirmed_targets', targets))
+    out = call_view(fake, '_wrap_confirmed_targets', ['https://youtu.be/a', 'https://youtu.be/b'])
     assert out[1] == "https://youtu.be/b"
     assert out[0].url == "https://youtu.be/a"
     assert out[0].metadata["playlist"]["title"] == "NB"
@@ -204,7 +199,6 @@ def test_confirmed_context_nested_carries_page():
     """T2 — 중첩 역조회에 페이지 출처 포함."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = _attach_coord(SimpleNamespace(
         extracted_data={
@@ -222,8 +216,7 @@ def test_confirmed_context_nested_carries_page():
             url_input=SimpleNamespace(text=lambda: "https://u/rel")),
         base_anim_url="",
     ))
-    ctx = main_module.MainWindow._confirmed_playlist_context(
-        fake, ["https://youtu.be/v1"])
+    ctx = call_view(fake, '_confirmed_playlist_context', ['https://youtu.be/v1'])
     assert ctx["https://youtu.be/v1"]["title"] == "Bubble"
     assert ctx["https://youtu.be/v1"]["page"] == {
         "title": "NB Page", "url": "https://u/rel"}

@@ -4,7 +4,6 @@
 시작 시점의 불변 스냅샷(Immutable Snapshot)으로 격리되어 파이프라인이
 오염되지 않음을 검증하는 단위 테스트.
 """
-
 from unittest.mock import patch
 
 import pytest
@@ -13,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -99,11 +99,7 @@ def test_main_window_start_download_snapshot_isolation(qapp):
             win.cfg["container"] = "mkv"
 
             # 다운로드 개시
-            win._start_download(
-                targets=["https://www.youtube.com/watch?v=sample12345"],
-                v_id="auto",
-                a_id="auto",
-            )
+            call_view(win, '_start_download', targets=['https://www.youtube.com/watch?v=sample12345'], v_id='auto', a_id='auto')
 
             # 다운로드 개시 직후 UI 측 설정 수정 (예: 사용자가 Settings 다이얼로그에서 변경)
             win.cfg["download_path"] = "C:/subsequent_download_folder"

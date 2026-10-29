@@ -6,6 +6,7 @@ import pytest
 from minint.control.pot_coordinator import _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.media.variant import variants_from_lists
+from tests.support import call_view
 
 
 def _run_gate_success(monkeypatch):
@@ -89,16 +90,20 @@ def _toggle_fake(url):
         _analysis_failed=False,
         get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
-        _confirmed_entry_targets=lambda: None,
-        _wrap_confirmed_targets=lambda t: t,
+        analyze_coord=SimpleNamespace(
+            _confirmed_entry_targets=lambda: None,
+            _wrap_confirmed_targets=lambda t: t,
+        ),
         action_bar=SimpleNamespace(url_input=SimpleNamespace(text=lambda: url)),
-        _batch_for_source_url=lambda u: None,
-        _split_batch_lines=lambda raw: [l.strip() for l in raw.splitlines()
-                                        if l.strip()],
+        _pick_ctrl=SimpleNamespace(
+            _batch_for_source_url=lambda u: None,
+            _split_batch_lines=lambda raw: [line.strip() for line in raw.splitlines()
+                                            if line.strip()],
+            _start_ids_for=lambda targets: ("auto", "auto"),
+        ),
         _platform_of_url=lambda *a: "YT",
         enqueue_urls_to_task_manager=lambda urls: [],
         _is_url_analyzed=lambda u: True,
-        _start_ids_for=lambda targets: ("auto", "auto"),
         append_concise_log=lambda *a, **k: None,
         update_ui_state=lambda: None,
         task_manager=tm,
@@ -117,7 +122,7 @@ def test_toggle_pending_marks_pot_wait_and_gated(qapp):
 
     url = "https://www.youtube.com/watch?v=Rd78fHWs1j8"
     fake = _toggle_fake(url)
-    DownloadCoordinator.toggle_download(SimpleNamespace(win=fake))
+    call_view(DownloadCoordinator, 'toggle_download', SimpleNamespace(win=fake))
     assert fake._pending_download is not None
     t = fake.task_manager.get_task("t1")
     assert t.pot_wait is True

@@ -36,10 +36,6 @@ class MainWindowLifecycleMixin:
     def save_cfg(self):
         config.save_config(self.cfg)
 
-    def _load_config(self):
-        """설정 로드 (기본값 + 기존 설정 병합). 상세 로직은 config 모듈에 위임."""
-        return config.load_config()
-
     def center_on_screen(self):
         """가상 모니터 또는 창 위치 고정 문제를 방지하기 위해 화면 정중앙에 배치."""
         screen = QApplication.primaryScreen()

@@ -9,6 +9,8 @@
 """
 from unittest.mock import Mock, patch
 
+from tests.support import call_view
+
 
 class _FakeWorker:
     """spawn 교체용 대역 — 실제 스레드 없이 생명주기만."""
@@ -95,7 +97,7 @@ def test_pot_pending_dropped_while_running(qapp):
         win.ctrl.begin_download()
         win._pending_download = (["https://youtu.be/aaa"], "auto", "auto")
         win._pot_manager.is_ready = lambda: True
-        with patch.object(win, "_start_download") as start:
+        with patch.object(win.download_coord, "_start_download") as start:
             win._on_pot_finished(True, "ready")
             assert start.call_count == 0, "실행 중 보류 발화 — 이중 워커"
         assert win._pending_download is None
@@ -112,7 +114,7 @@ def test_pot_pending_fires_when_idle(qapp):
     try:
         win._pending_download = (["https://youtu.be/aaa"], "auto", "auto")
         win._pot_manager.is_ready = lambda: True
-        with patch.object(win, "_start_download") as start:
+        with patch.object(win.download_coord, "_start_download") as start:
             win._on_pot_finished(True, "ready")
             assert start.call_count == 1
             assert start.call_args[0][0] == ["https://youtu.be/aaa"]
@@ -133,8 +135,8 @@ def test_toggle_clears_stale_pending(qapp):
                               "v_list": [{"id": "1"}], "a_list": []}
         win.base_anim_url = url
         win._pending_download = (["https://youtu.be/old"], "auto", "auto")
-        with patch.object(win, "_start_download") as start:
-            win.toggle_download()
+        with patch.object(win.download_coord, "_start_download") as start:
+            call_view(win, 'toggle_download')
             assert start.call_count == 1
         assert win._pending_download is None, "stale 보류 잔류 — 이중 발화 가능"
     finally:

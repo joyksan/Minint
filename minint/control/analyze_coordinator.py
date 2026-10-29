@@ -319,7 +319,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                     is_continuation=True,   # 헤더 생략 — 1번 줄의 연속 facet
                     msg=summary_2nd_line,
                     spans=tuple(summary_spans),
-                    component_id=win._spec_component_id(),
+                    component_id=win._pick_ctrl._spec_component_id(),
                     is_error=False,
                     # [Per-task Log] 스펙 상세 = 태스크 상세. 카드에만.
                     task_id=self._analysis_task_id() or None,
@@ -509,10 +509,9 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         파싱 경로는 문자열, 확정분은 분류 객체로 (메타 보존).
         출처 없으면 문자열 그대로.
         """
-        win = self.win
         from minint.pipeline.classifier_service import ItemClassifier
 
-        plctx = win._confirmed_playlist_context(targets)
+        plctx = self._confirmed_playlist_context(targets)
         if not plctx:
             return targets
         wrapped = []
@@ -602,7 +601,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             win._entry_batch_id = None
         from minint.pipeline.classifier_service import ItemClassifier
 
-        win._open_entry({"is_playlist": True, "entries": [
+        win._pick_ctrl._open_entry({"is_playlist": True, "entries": [
             {"title": u, "ie_key": "YoutubeTab"
              if ItemClassifier.classify_target_kind(u) == "Playlist"
              else "Youtube",
@@ -639,10 +638,10 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
 
                         emit_card("remove", task_id=t.task_id)
                         with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:661"):
-                            win._remove_owned_spec_line("task", t.task_id)
+                            win._pick_ctrl._remove_owned_spec_line("task", t.task_id)
                         with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_error:665"):
                             win.task_manager.remove_task(t.task_id)
-            win._close_pick()
+            win._pick_ctrl._close_pick()
             win.stop_analysis_anim(ok=False)
             win.update_ui_state()
             _platform = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
@@ -691,7 +690,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
                             t.state = TaskState.FAILED
         # [실측 수정 3] 실패는 열려 있는 표도 닫는다 — 단일 종료점.
         # 종전엔 플래그만 내리고 표가 유령으로 남았다.
-        win._close_pick()
+        win._pick_ctrl._close_pick()
         win.stop_analysis_anim(ok=False)
         win.update_ui_state()
         platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "-"
@@ -890,12 +889,12 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
             return
         if getattr(win, "_pick_pending", False):
             win._pick_pending = False
-            win._open_pick(data)
+            win._pick_ctrl._open_pick(data)
             win.update_ui_state()
             return
         # [세대 혼합 방지] pick 표 동기화는 view 헬퍼가 맡는다 (X-1b).
         with guard(Boundary.UI_SLOT, "analyze_coordinator.on_analyze_success:937"):
-            _refresh = getattr(win, "_refresh_entry_picker", None)
+            _refresh = getattr(win._pick_ctrl, "_refresh_entry_picker", None)
             if callable(_refresh):
                 _refresh(data)
         win.stop_analysis_anim()

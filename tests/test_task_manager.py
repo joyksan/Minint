@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Signal
 
 from minint.control.task_manager import TaskManager
 from minint.core.task_model import DownloadTask, TaskState
+from tests.support import call_view
 
 
 class MockWorker(QObject):
@@ -679,16 +680,20 @@ def test_toggle_skips_download_for_carded_targets(qapp):
         extracted_data={}, _analysis_failed=False,
         get_current_app_state=lambda: AppPhase.IDLE,
         _preflight_deps_check=lambda: True,
-        _confirmed_entry_targets=lambda: None,
+        analyze_coord=SimpleNamespace(
+            _confirmed_entry_targets=lambda: None,
+            _wrap_confirmed_targets=lambda t: t,
+        ),
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: url)),
-        _split_batch_lines=lambda raw: [raw],
-        _pick_ctrl=SimpleNamespace(_split_batch_lines=lambda raw: [raw]),
-        _batch_for_source_url=lambda u: None,
+        _pick_ctrl=SimpleNamespace(
+            _split_batch_lines=lambda raw: [raw],
+            _batch_for_source_url=lambda u: None,
+            _start_ids_for=lambda targets: ("auto", "auto"),
+        ),
         enqueue_urls_to_task_manager=lambda urls: [],
         _is_url_analyzed=lambda u: True,
         _pending_download=None,
-        _start_ids_for=lambda targets: ("auto", "auto"),
         _start_download=lambda *a: started.append(a),
         update_ui_state=lambda: None,
     )
@@ -701,7 +706,7 @@ def test_toggle_skips_download_for_carded_targets(qapp):
         MainWindow._all_targets_have_cards, win)
     coord = DownloadCoordinator.__new__(DownloadCoordinator)
     coord.win = win
-    coord.toggle_download()
+    call_view(coord, 'toggle_download')
     assert started == []
     assert tm.running_count == 0  # [누수 가드] 게이트 통과 경로도 워커 미기동
 

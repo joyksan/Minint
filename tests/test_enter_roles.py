@@ -50,7 +50,8 @@ def _key_stub(calls, **over):
         "_pick_ctrl": SimpleNamespace(),
         "_format_picker_controller": None,
         "_retry_deps": lambda: calls.append("retry"),
-        "toggle_download": lambda: calls.append("download"),
+        "download_coord": SimpleNamespace(
+            toggle_download=lambda: calls.append("download")),
         "_refresh_pick_spec": lambda: None,
     }
     base.update(over)

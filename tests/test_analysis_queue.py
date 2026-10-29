@@ -14,6 +14,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from tests.support import call_view
+
 
 def _console():
     from PySide6.QtWidgets import QTextEdit
@@ -163,10 +165,10 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
                 win._analysis_seq = 1
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 _bars(win)  # 매 기동마다 배수 펌프 — 몰아보내기 유실 방지
                 win._analysis_seq = 2  # Enter 재분석이 돌면 새 batch
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 bars = _bars(win)
                 # 동일 URL이라도 재분석되면 새 세대 ID를 생성한다.
                 assert len(bars) == 2, bars
@@ -176,7 +178,7 @@ def test_new_analysis_gets_new_bar_even_for_same_url(qapp):
                 assert bars[1].live is True
 
                 win._analysis_seq = 3
-                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/bbb'], 'auto', 'auto')
                 bars = _bars(win)
                 assert len(bars) == 3, bars
                 assert bars[2].component_id == "dl_progress#2", bars
@@ -220,9 +222,9 @@ def test_batch_bars_render_once_each_in_document(qapp):
         win = main_module.MainWindow()
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 _bars(win)
-                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/bbb'], 'auto', 'auto')
                 bars = _bars(win)
                 assert [b.component_id for b in bars] == [
                     "dl_progress", "dl_progress#1"], bars
@@ -278,7 +280,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
                 win._analysis_seq = 1
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 bars = _bars(win)
                 assert len(bars) == 1
                 assert bars[0].component_id == "dl_progress"
@@ -288,7 +290,7 @@ def test_aborted_batch_restart_reuses_bar_slot(qapp):
                 assert win._last_dl_aborted is True
 
                 # 새 분석 없이 동일 URL로 Start 재개
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 bars = _bars(win)
                 # 동일 배치의 재개이므로 슬롯 재활용
                 assert len(bars) == 1, bars
@@ -335,7 +337,7 @@ def test_four_batches_keep_own_bars(qapp):
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
                 for u in urls:
                     win.console.add_task_separator()
-                    win._start_download([u], "auto", "auto")
+                    call_view(win, '_start_download', [u], 'auto', 'auto')
                     _bars(win)  # 매 기동마다 배수 펌프 — 몰아보내기 유실 방지
                 bars = _bars(win)
                 assert len(bars) == 4, bars
@@ -388,13 +390,13 @@ def test_close_then_new_batch_bar_does_not_stick(qapp):
         win = main_module.MainWindow()
         try:
             with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
                 _text(win)  # 시드 정착 — 비동기 시드가 뒤늦게 틱을 덮지 않게.
                 _tick(win, "dl_progress", "AAA-marker-1")
                 assert _text(win).count("AAA-marker-1") == 1
                 # 배치 닫기(ESC) 후 새 URL 배치 — detach됐어도 세대 유지.
-                win._close_dl_batch()
-                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                call_view(win, '_close_dl_batch')
+                call_view(win, '_start_download', ['https://youtu.be/bbb'], 'auto', 'auto')
                 _text(win)  # 시드 정착.
                 bars = [r for r in win.console.rows()
                         if (r.component_id or "").startswith("dl_progress")]
@@ -516,8 +518,8 @@ def test_worker_tick_carries_batch_epoch(qapp):
             with patch.object(
                     win.ctrl, "spawn_worker",
                     lambda targets, cfg, *a, **k: cfgs.append((targets, cfg))):
-                win._start_download(["https://youtu.be/aaa"], "auto", "auto")
-                win._start_download(["https://youtu.be/bbb"], "auto", "auto")
+                call_view(win, '_start_download', ['https://youtu.be/aaa'], 'auto', 'auto')
+                call_view(win, '_start_download', ['https://youtu.be/bbb'], 'auto', 'auto')
             assert [c.get("_slot_epoch") for _, c in cfgs] == [0, 1], cfgs
             # 워커가 받은 cfg로 ctx를 만들고 틱을 쏘면 세대 ID여야 한다.
             seen = []

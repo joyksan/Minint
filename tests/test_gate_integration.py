@@ -31,6 +31,7 @@ class _FakeMain:
         self._pot_retry_url = None
         self.retries = []
         self.started = []
+        self.download_coord = SimpleNamespace(_start_download=self._start_download)
         self.rendered = []
         self._last_status_line = ""
 

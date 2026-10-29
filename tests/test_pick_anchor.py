@@ -19,6 +19,7 @@ from minint.media.variant import variants_from_lists
 from minint.ui.log_console import ConciseLogConsole
 from minint.ui.main_window import MainWindow
 from minint.ui.task_card_console import card_line_id, seed_task_card
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -130,7 +131,7 @@ class TestPickOpensUnderCard:
         try:
             win.action_bar.url_input.setText(ta.url)
             win._pick_targets = [ta.url]
-            win._show_pick_menu({"variants": ta.variants})
+            call_view(win, '_show_pick_menu', {'variants': ta.variants})
             qapp.processEvents()
             doc = "\n".join(win.console.text_lines())
             ia = doc.index("S | X")
@@ -138,7 +139,7 @@ class TestPickOpensUnderCard:
             ib = doc.index("B", im)
             assert ia < im < ib
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestTaskListsOpenWithoutSpawn:
@@ -161,14 +162,14 @@ class TestTaskListsOpenWithoutSpawn:
             win.ctrl, "spawn_analyzer", lambda *a, **k: spawned.append(a)
         )
         try:
-            win._start_pick_flow(t.url)
+            call_view(win, '_start_pick_flow', t.url)
             qapp.processEvents()
             assert spawned == []
             assert isinstance(
                 win._format_picker_controller, FormatPickerController
             )
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestCanonicalDedup:
@@ -329,11 +330,7 @@ class TestPlaylistCard:
 
         url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
         self._analyze(win, url)
-        win._show_pick_menu(
-            {
-                "variants": variants_from_lists([{"format_id": "401"}], [{"format_id": "251"}]),
-            }
-        )
+        call_view(win, '_show_pick_menu', {'variants': variants_from_lists([{'format_id': '401'}], [{'format_id': '251'}])})
         qapp.processEvents()
         first = win._format_picker_controller
         assert isinstance(first, FormatPickerController)
@@ -345,7 +342,7 @@ class TestPlaylistCard:
                 win._format_picker_controller, EntryPickerController
             )
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_running_stays_silent(self, win, qapp) -> None:
         url = "https://www.youtube.com/playlist?list=PLGPghxyurUFI"
@@ -380,7 +377,7 @@ class TestPlaylistCard:
             )
             assert "V1" in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestPickerHruleOverlay:
@@ -494,13 +491,13 @@ class TestPickerHruleOverlay:
         try:
             win.action_bar.url_input.setText(t.url)
             win._pick_targets = [t.url]
-            win._show_pick_menu({"variants": t.variants})
+            call_view(win, '_show_pick_menu', {'variants': t.variants})
             qapp.processEvents()
             assert win.console.view.picker_row_ids
-            win._close_pick()
+            call_view(win, '_close_pick')
             assert win.console.view.picker_row_ids is None
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestPickTargetsSurviveOpen:
@@ -531,7 +528,7 @@ class TestPickTargetsSurviveOpen:
 
         ta, _tb = self._two_cards(win, qapp)
         try:
-            win._start_pick_flow(ta.url)
+            call_view(win, '_start_pick_flow', ta.url)
             qapp.processEvents()
             assert win._pick_targets == [ta.url]
             ctrl = win._format_picker_controller
@@ -542,24 +539,24 @@ class TestPickTargetsSurviveOpen:
             ib = doc.index("B", im)
             assert ia < im < ib
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_live_sync_hits_own_card(self, win, qapp) -> None:
         ta, tb = self._two_cards(win, qapp)
         try:
-            win._start_pick_flow(ta.url)
+            call_view(win, '_start_pick_flow', ta.url)
             qapp.processEvents()
             ctrl = win._format_picker_controller
             ctrl.video_index = 1
             ctrl.sync_selection()
-            win._refresh_pick_spec()
+            call_view(win, '_refresh_pick_spec')
             qapp.processEvents()
             assert (ta.selected_v_id, ta.selected_a_id) == ("303", "251")
             assert tb.selected_v_id is None and tb.selected_a_id is None
             doc = "\n".join(win.console.text_lines())
             assert "(303+251)" in doc
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestConfirmRefreshesSelection:
@@ -584,10 +581,7 @@ class TestConfirmRefreshesSelection:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.base_anim_url = url
-        win._on_entry_confirmed(
-            [{"title": "V1", "url": "https://youtu.be/aaa111BBB22",
-              "kind": "video", "duration": 3600}]
-        )
+        call_view(win, '_on_entry_confirmed', [{'title': 'V1', 'url': 'https://youtu.be/aaa111BBB22', 'kind': 'video', 'duration': 3600}])
         qapp.processEvents()
         assert batch.selected == ["https://youtu.be/aaa111BBB22"]
         assert "1 selected" in "\n".join(win.console.text_lines())
@@ -659,7 +653,7 @@ class TestXRemovesCard:
             assert win._format_picker_controller is None
             assert win.task_manager.get_batch(bid) is None
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestSkipAbsorb:
@@ -750,7 +744,7 @@ class TestNestedConfirm:
             text = "\n".join(win.console.text_lines())
             assert "1 selected" in text
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_reopen_reflects_confirmed(self, win, qapp) -> None:
         from minint.ui.task_card_console import seed_batch_card
@@ -770,7 +764,7 @@ class TestNestedConfirm:
             ctrl = win._format_picker_controller
             assert ctrl.checked == {0}
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_confirm_survives_stale_expanded(self, win, qapp) -> None:
         from minint.ui.task_card_console import seed_batch_card
@@ -794,7 +788,7 @@ class TestNestedConfirm:
             qapp.processEvents()
             assert batch.selected == [v["url"] for v in vids1]
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestSavToggle:
@@ -835,7 +829,7 @@ class TestSavToggle:
             assert "S | X" not in text
             assert "1 selected" in text
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_close_detaches_console_no_reveal(self, win, qapp) -> None:
         from minint.ui.components.format_picker_overlay import (
@@ -984,7 +978,7 @@ class TestOrphanSweep:
             assert "PLGONE" not in text
             assert "playlists selected (" not in text
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_x_with_format_picker_open(self, win, qapp) -> None:
         t = _task("https://youtu.be/aaa111BBB22", "t_fmt", "FMTGONE")
@@ -1006,7 +1000,7 @@ class TestOrphanSweep:
             assert "FMTGONE" not in text
             assert "401" not in text
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_x_analyzing_clears_slot(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -1034,7 +1028,7 @@ class TestOrphanSweep:
             qapp.processEvents()
             assert "3/9" not in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def _tick(self, msg="(9/9)"):
         from minint.foundation.diagnostics.log_event import LogEvent
@@ -1206,11 +1200,11 @@ class TestEntryAllRow:
             win._on_batch_action("select", bid)
             qapp.processEvents()
             ctrl = win._format_picker_controller
-            win._on_entry_key(Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
+            call_view(win, '_on_entry_key', Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
             qapp.processEvents()
             assert ctrl.focus_index == -1
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestGridRunSpan:
@@ -1280,7 +1274,7 @@ class TestGridRunSpan:
             assert mtail
             assert is_covered(mtail[0])
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestBatchStartAdopts:
@@ -1307,7 +1301,9 @@ class TestBatchStartAdopts:
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
         win.extracted_data = {"info": {}}
-        monkeypatch.setattr(win, "_attach_live_info", lambda targets: targets)
+        monkeypatch.setattr(
+            win.download_coord, "_attach_live_info", lambda targets: targets
+        )
         spawned: list = []
         monkeypatch.setattr(
             win.ctrl, "spawn_worker", lambda *a, **k: spawned.append((a, k))
@@ -1348,15 +1344,12 @@ class TestBatchStartAdopts:
         win._on_batch_action("select", bid)
         qapp.processEvents()
         try:
-            win._on_entry_confirmed(
-                [{"title": "V2", "url": "https://youtu.be/bbb222CCC33",
-                  "kind": "video", "duration": 60}]
-            )
+            call_view(win, '_on_entry_confirmed', [{'title': 'V2', 'url': 'https://youtu.be/bbb222CCC33', 'kind': 'video', 'duration': 60}])
             qapp.processEvents()
             assert batch.selected == ["https://youtu.be/bbb222CCC33"]
             assert "1 selected" in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_txt_load_creates_head_card(self, win, qapp, tmp_path) -> None:
         p = tmp_path / "list.txt"
@@ -1441,7 +1434,7 @@ class TestPickerRevealFromTop:
             assert -1 <= rel_l1 <= 12
             assert rel_l1 < rel_r0 < vh
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_format_open_pins_card_top(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -1476,7 +1469,7 @@ class TestPickerRevealFromTop:
             assert -1 <= rel_l1 <= 12
             assert rel_l1 < rel_r0 < vh
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_unanchored_entry_falls_back_to_table_top(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -1485,7 +1478,7 @@ class TestPickerRevealFromTop:
         win.show()
         qapp.processEvents()
         try:
-            win._open_batch_entry([f"https://youtu.be/u{i:08d}" for i in range(60)])
+            call_view(win, '_open_batch_entry', [f'https://youtu.be/u{i:08d}' for i in range(60)])
             QTest.qWait(80)
             qapp.processEvents()
             rel, value, maximum = self._block_rel(win, row_index=0)
@@ -1494,4 +1487,4 @@ class TestPickerRevealFromTop:
             assert value < maximum
             assert 0 <= rel <= vh / 2
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')

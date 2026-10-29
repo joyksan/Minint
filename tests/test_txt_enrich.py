@@ -100,7 +100,7 @@ def _close_win(qapp, w):
     try:
         if hasattr(w, "_pot_manager") and w._pot_manager:
             w._pot_manager.cancel()
-        w._stop_all_txt_enrich()
+        w._enrich_ctrl._stop_all_txt_enrich()
         w._on_destroyed_unsubscribe()
         w.hide()
         w.deleteLater()
@@ -131,7 +131,7 @@ def test_start_enrich_applies_and_refreshes(qapp, monkeypatch):
         batch = _txt_batch(win, ["https://www.youtube.com/watch?v=abc12345678"])
         seed_batch_card(win.console, batch, [])
         qapp.processEvents()
-        win._start_txt_enrich(batch.batch_id)
+        win._enrich_ctrl._start_txt_enrich(batch.batch_id)
         deadline = _time.monotonic() + 10.0
         while (not batch.entries[0].get("duration")
                and _time.monotonic() < deadline):
@@ -318,7 +318,6 @@ def test_retry_chains_refresh_then_restart(qapp, monkeypatch):
     import time as _time
 
     from minint.core.task_model import DownloadTask, TaskState
-    from minint.ui.main_window import MainWindow
 
     _fake_enrich(monkeypatch)
     win = _win(qapp)
@@ -335,7 +334,7 @@ def test_retry_chains_refresh_then_restart(qapp, monkeypatch):
             expanded={}, selected=[])
         started = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
+            type(win.download_coord), "_start_download",
             lambda self, targets, v, a: started.append(list(targets)))
         win._on_batch_action("retry", bid)
         # stale행 있으니 즉시 기동 없이 드라이버 등록.
@@ -357,7 +356,6 @@ def test_retry_chains_refresh_then_restart(qapp, monkeypatch):
 def test_retry_direct_when_nothing_stale(qapp, monkeypatch):
     """stale 없으면 즉시 전체 재기동."""
     from minint.core.task_model import DownloadTask, TaskState
-    from minint.ui.main_window import MainWindow
 
     win = _win(qapp)
     try:
@@ -373,7 +371,7 @@ def test_retry_direct_when_nothing_stale(qapp, monkeypatch):
             expanded={}, selected=[])
         started = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
+            type(win.download_coord), "_start_download",
             lambda self, targets, v, a: started.append(list(targets)))
         win._on_batch_action("retry", bid)
         qapp.processEvents()

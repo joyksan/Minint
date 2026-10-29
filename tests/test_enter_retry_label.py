@@ -19,7 +19,8 @@ def test_download_request_router_prefers_retry_on_deps_error():
         state=SimpleNamespace(provisioning=provisioning),
         _startup_coord=SimpleNamespace(_state=provisioning),
         _retry_deps=lambda: calls.append("retry"),
-        toggle_download=lambda: calls.append("download"),
+        download_coord=SimpleNamespace(
+            toggle_download=lambda: calls.append("download")),
     )
 
     provisioning.deps_error_msg = "deps fail: boom"

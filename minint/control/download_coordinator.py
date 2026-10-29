@@ -10,7 +10,7 @@ import logging
 from contextlib import suppress
 from typing import Any
 
-from minint.control.controller import MediaController
+from minint.control.controller import MediaController, _is_valid_url
 from minint.control.ports import CoordinatorHost
 from minint.control.state import AppPhase
 from minint.core.task_model import (
@@ -109,7 +109,7 @@ class DownloadCoordinator:
 
         state = win.get_current_app_state()
         if state == AppPhase.PICKING:
-            win._submit_pick()
+            win._pick_ctrl._submit_pick()
             return
         if state == AppPhase.ANALYZING:
             # [분석 중 Start 잠금 — 2026-10-05]
@@ -123,18 +123,18 @@ class DownloadCoordinator:
             return
 
         # [ENTRY] 확정 subset 우선 — 같은 분석 세대 + 같은 URL일 때만.
-        targets = win._confirmed_entry_targets()
+        targets = win.analyze_coord._confirmed_entry_targets()
         if targets is not None:
-            targets = win._wrap_confirmed_targets(targets)
+            targets = win.analyze_coord._wrap_confirmed_targets(targets)
         if targets is None:
             raw_in = win.action_bar.url_input.text().strip()
-            batch = win._split_batch_lines(raw_in)
+            batch = win._pick_ctrl._split_batch_lines(raw_in)
             if len(batch) > 1:
                 # [v4.0.0 Task 4.1] 복수 URL 입력 시 TaskManager에 카드로 큐잉하여 대기 상태로 안착
                 if hasattr(win, "enqueue_urls_to_task_manager"):
                     win.enqueue_urls_to_task_manager(batch)
                     win.action_bar.url_input.clear()
-                win._open_batch_entry(batch)
+                win._pick_ctrl._open_batch_entry(batch)
                 return
             try:
                 targets = MediaController.parse_targets(
@@ -158,7 +158,7 @@ class DownloadCoordinator:
                 # yt-dlp에 통째로 넘기면 배치 카드가 영원히 얼고 (실측),
                 # 멤버 실패 재시도도 귀속을 잃는다. 배치 경로로 위임.
                 try:
-                    _bb_fn = getattr(win, "_batch_for_source_url", None)
+                    _bb_fn = getattr(win._pick_ctrl, "_batch_for_source_url", None)
                     _bb = _bb_fn(first_url) if callable(_bb_fn) else None
                 except Exception:  # noqa: BLE001 — 조회 실패 시 단일 경로
                     _bb = None
@@ -183,7 +183,7 @@ class DownloadCoordinator:
         info = (win.extracted_data or {}).get("info") or {}
         needs_pot = _needs_pot(info)
         if needs_pot and win._pot_manager.is_busy():
-            win._pending_download = (targets, *win._start_ids_for(targets))
+            win._pending_download = (targets, *win._pick_ctrl._start_ids_for(targets))
             for _t in _tasks_for_urls(win, targets):
                 _t.pot_wait = True
                 _t.gated = True
@@ -196,7 +196,7 @@ class DownloadCoordinator:
         if needs_pot:
             self._wait_pot_if_needed()
             if not win._pot_manager.is_ready():
-                win._pending_download = (targets, *win._start_ids_for(targets))
+                win._pending_download = (targets, *win._pick_ctrl._start_ids_for(targets))
                 for _t in _tasks_for_urls(win, targets):
                     _t.pot_wait = True
                     _t.gated = True
@@ -229,10 +229,21 @@ class DownloadCoordinator:
                 check = getattr(win, "_all_targets_have_cards", None)
                 if callable(check) and check(_have):
                     return
-        win._start_download(targets, *win._start_ids_for(targets))
+        self._start_download(targets, *win._pick_ctrl._start_ids_for(targets))
 
     def _start_download(self, targets, v_id, a_id) -> None:
         """검증 완료된 타겟군과 포맷 ID로 다운로드 워커 구동 (starter 위임)."""
+        bad = [t for t in targets or [] if not _is_valid_url(getattr(t, "url", t))]
+        if bad:
+            self.win.append_concise_log(
+                log_emitter.emit_event(
+                    "ANAL", "FAIL", "-",
+                    "invalid url (fix url)",
+                ),
+                False,
+                True,
+            )
+            return
         return self.starter._start_download(targets, v_id, a_id)
     def abort_download(self) -> None:
         """진행 중인 다운로드 중단 및 피드백 방출."""
@@ -445,12 +456,12 @@ class DownloadCoordinator:
         """
         win = self.win
         with guard(Boundary.NETWORK, "download_coordinator._esc_action:456"):
-            if callable(getattr(win, "_pick_active", None)) and win._pick_active():
-                win._cancel_pick()
+            if callable(getattr(win._pick_ctrl, "_pick_active", None)) and win._pick_ctrl._pick_active():
+                win._pick_ctrl._cancel_pick()
                 return
         state = win.get_current_app_state()
         if state == AppPhase.PICKING:
-            win._cancel_pick()
+            win._pick_ctrl._cancel_pick()
         elif state == AppPhase.ANALYZING:
             win._disarm_analysis_watchdog()
 

@@ -82,6 +82,7 @@ class MainWindowCardsMixin:
 
             if not hasattr(self, "task_manager"):
                 return
+            _pick_ctrl = getattr(self, "_pick_ctrl", None)
             bid = batch_id_from_slot(cid)
             if bid is not None:
                 batch = self.task_manager.get_batch(bid)
@@ -89,7 +90,11 @@ class MainWindowCardsMixin:
                     return
                 refresh_batch_card(
                     self.console, batch, self.task_manager.batch_members(bid),
-                    pick_open=self._pick_ctrl._batch_pick_open(bid),
+                    pick_open=(
+                        _pick_ctrl._batch_pick_open(bid)
+                        if _pick_ctrl is not None
+                        and callable(getattr(_pick_ctrl, "_batch_pick_open", None))
+                        else False),
                 )
                 return
             tid = task_id_from_slot(cid)
@@ -100,8 +105,10 @@ class MainWindowCardsMixin:
                 return
             refresh_task_card(
                 self.console, task,
-                pick_open=(self._pick_ctrl._task_pick_open(tid)
-                           if callable(getattr(self, "_task_pick_open", None)) else False),
+                pick_open=(_pick_ctrl._task_pick_open(tid)
+                           if _pick_ctrl is not None
+                           and callable(getattr(_pick_ctrl, "_task_pick_open", None))
+                           else False),
             )
 
     def _on_task_hover(self, pos) -> bool:
@@ -134,6 +141,7 @@ class MainWindowCardsMixin:
                 return False
             cid, index, _action = hit
             self._hover_key = key
+            _pick_ctrl = getattr(self, "_pick_ctrl", None)
             bid = batch_id_from_slot(cid)
             if bid is not None:
                 batch = self.task_manager.get_batch(bid)
@@ -142,13 +150,18 @@ class MainWindowCardsMixin:
                         self.console, batch,
                         self.task_manager.batch_members(bid),
                         hover_index=index,
-                        pick_open=self._pick_ctrl._batch_pick_open(bid),
+                        pick_open=(
+                            _pick_ctrl._batch_pick_open(bid)
+                            if _pick_ctrl is not None
+                            and callable(getattr(_pick_ctrl, "_batch_pick_open", None))
+                            else False),
                     )
             else:
                 task = self.task_manager.get_task(task_id_from_slot(cid))
                 if task is not None:
-                    _to = (self._pick_ctrl._task_pick_open(task.task_id)
-                           if callable(getattr(self, "_task_pick_open", None))
+                    _to = (_pick_ctrl._task_pick_open(task.task_id)
+                           if _pick_ctrl is not None
+                           and callable(getattr(_pick_ctrl, "_task_pick_open", None))
                            else False)
                     refresh_task_card(
                         self.console, task, hover_index=index,
@@ -219,7 +232,7 @@ class MainWindowCardsMixin:
             _all_urls = [t.url for t in members if t.url]
             if not _all_urls:
                 return
-            self._start_download(
+            self.download_coord._start_download(
                 _all_urls, getattr(batch, "v_id", None) or "auto",
                 getattr(batch, "a_id", None) or "auto",
             )
@@ -238,9 +251,9 @@ class MainWindowCardsMixin:
         """카드 1장 갱신 — coordinator의 refresh 주입점."""
         from minint.ui.task_card_console import refresh_task_card
 
-        if not pick_open and hasattr(self, "_task_pick_open"):
+        if not pick_open and hasattr(self._pick_ctrl, "_task_pick_open"):
             try:
-                pick_open = bool(self._task_pick_open(task.task_id))
+                pick_open = bool(self._pick_ctrl._task_pick_open(task.task_id))
             except Exception:  # noqa: BLE001 — 조회 실패 시 닫힘 취급
                 pick_open = False
         refresh_task_card(self.console, task, pick_open=pick_open)

@@ -617,7 +617,7 @@ class StartupCoordinator(QObject):
                 )
             return
         targets, v_id, a_id = pending
-        win._start_download(targets, v_id, a_id)
+        win.download_coord._start_download(targets, v_id, a_id)
 
     def make_update_worker(self, win, *, upgrade: bool = False,
                            stale_updates=None, channel=None,

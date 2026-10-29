@@ -29,8 +29,9 @@ def test_fresh_gen_merges_and_refreshes(monkeypatch):
     monkeypatch.setattr(_tcc, "refresh_batch_card",
                         lambda *a, **k: calls.append(a), raising=False)
     batch = SimpleNamespace(expanded={}, entries=[])
-    _mw.MainWindow._on_txt_enrich_finished(
-        _self_ns(2, batch), "b1", [], {"u1": {"title": "new"}}, 2)
+    ns = _self_ns(2, batch)
+    ns._enrich_ctrl._on_txt_enrich_finished(
+        "b1", [], {"u1": {"title": "new"}}, 2)
     assert batch.expanded == {"u1": {"title": "new"}}
     assert len(calls) == 1
 
@@ -43,8 +44,9 @@ def test_stale_gen_dropped(monkeypatch):
                         lambda *a, **k: calls.append(a), raising=False)
     batch = SimpleNamespace(expanded={"u1": {"title": "new"}}, entries=[])
     # 늦은 1회차 (gen 1 < 현행 2) — 병합·refresh 모두 없어야.
-    _mw.MainWindow._on_txt_enrich_finished(
-        _self_ns(2, batch), "b1", [], {"u1": {"title": "OLD"}}, 1)
+    ns = _self_ns(2, batch)
+    ns._enrich_ctrl._on_txt_enrich_finished(
+        "b1", [], {"u1": {"title": "OLD"}}, 1)
     assert batch.expanded == {"u1": {"title": "new"}}
     assert calls == []
 
@@ -69,7 +71,6 @@ class _FakeTxtWorker:
 
 
 def test_stop_all_stashes_for_bounded_wait():
-    from minint.ui import main_window as _mw
 
     w = _FakeTxtWorker()
     from minint.ui.enrich_controller import EnrichController
@@ -80,13 +81,7 @@ def test_stop_all_stashes_for_bounded_wait():
         _txt_gen={},
     )
     _self._enrich_ctrl = EnrichController(_self)
-    def _fake_stop(_bid):
-        _w = _self._txt_enrichers.pop(_bid, None)
-        if _w is not None:
-            _w.stop()
-
-    _self._stop_txt_enrich = _fake_stop
-    _mw.MainWindow._stop_all_txt_enrich(_self)
+    _self._enrich_ctrl._stop_all_txt_enrich()
     assert w.stopped is True
     assert _self._txt_stopping == [w]
 
@@ -102,7 +97,7 @@ def test_wait_txt_stopping_waits_and_warns_on_hang(monkeypatch):
     from minint.ui.enrich_controller import EnrichController
     _self = SimpleNamespace(_txt_stopping=[done, stuck])
     _self._enrich_ctrl = EnrichController(_self)
-    _mw.MainWindow._wait_txt_stopping(_self, 1500)
+    _self._enrich_ctrl._wait_txt_stopping(1500)
     assert done.waited == []  # 이미 끝남 — 대기 불필요
     assert stuck.waited == [1500]
     assert len(warns) == 1  # 매달린 워커 WARN 1줄

@@ -1,9 +1,9 @@
 """다운로드 중 목록 열기 보존 — 틱이 S를 덮지 않고, ESC는 표 취소."""
-
 import pytest
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.main_window import MainWindow
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -55,10 +55,7 @@ def _open_list(win, batch):
     seed_batch_card(
         win.console, batch, win.task_manager.batch_members(batch.batch_id))
     win._entry_batch_id = batch.batch_id
-    win._open_entry({
-        "entries": list(batch.entries or []),
-        "expanded": dict(batch.expanded or {}),
-    })
+    call_view(win, '_open_entry', {'entries': list(batch.entries or []), 'expanded': dict(batch.expanded or {})})
 
 
 class TestTickPreservesPick:
@@ -69,7 +66,7 @@ class TestTickPreservesPick:
         batch, _m1, _m2 = _batch_env(win)
         _open_list(win, batch)
         qapp.processEvents()
-        assert win._batch_pick_open(batch.batch_id) is True
+        assert call_view(win, '_batch_pick_open', batch.batch_id) is True
         l4 = next(
             r for r in win.console.rows()
             if r.component_id == batch_line_id(batch.batch_id, 4))
@@ -81,7 +78,7 @@ class TestTickPreservesPick:
         assert win._render_concise(tick, False, False) is None
         qapp.processEvents()
 
-        assert win._batch_pick_open(batch.batch_id) is True
+        assert call_view(win, '_batch_pick_open', batch.batch_id) is True
         l4 = next(
             r for r in win.console.rows()
             if r.component_id == batch_line_id(batch.batch_id, 4))
@@ -112,7 +109,7 @@ class TestEscPickFirst:
         batch, m1, _m2 = _batch_env(win)
         _open_list(win, batch)
         qapp.processEvents()
-        assert win._batch_pick_open(batch.batch_id) is True
+        assert call_view(win, '_batch_pick_open', batch.batch_id) is True
 
         aborted = []
         monkeypatch.setattr(
@@ -123,7 +120,7 @@ class TestEscPickFirst:
         qapp.processEvents()
 
         assert aborted == [], "표가 열려 있으면 abort가 아니라 표 취소다"
-        assert win._batch_pick_open(batch.batch_id) is False
+        assert call_view(win, '_batch_pick_open', batch.batch_id) is False
         assert m1.state == TaskState.DOWNLOADING
 
     def test_esc_label_cancel_while_running_with_pick(

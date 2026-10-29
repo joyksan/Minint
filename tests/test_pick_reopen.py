@@ -7,6 +7,7 @@
 - 분석 분기에서 preflight 실패 시 보류(_pick_pending)가 남지 않는다.
 """
 from minint.media.variant import variants_from_lists
+from tests.support import call_view
 
 
 def _window(qapp):
@@ -30,24 +31,24 @@ def _with_analysis(win):
 def test_reopen_after_cancel(qapp):
     win = _window(qapp)
     _with_analysis(win)
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(win, "_format_picker_controller", None) is not None
-    win._on_format_cancelled()
+    call_view(win, '_on_format_cancelled')
     assert getattr(win, "_format_picker_controller", None) is None
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(win, "_format_picker_controller", None) is not None
 
 
 def test_reopen_after_confirm(qapp, monkeypatch):
     win = _window(qapp)
     _with_analysis(win)
-    monkeypatch.setattr(win, "_start_download", lambda *a, **k: None)
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    monkeypatch.setattr(win.download_coord, "_start_download", lambda *a, **k: None)
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     ctrl = getattr(win, "_format_picker_controller", None)
     assert ctrl is not None
     ctrl.on_enter()
     assert getattr(win, "_format_picker_controller", None) is None
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(win, "_format_picker_controller", None) is not None
 
 
@@ -55,5 +56,5 @@ def test_preflight_failure_leaves_no_pending(qapp, monkeypatch):
     win = _window(qapp)
     monkeypatch.setattr(win, "_preflight_deps_check", lambda: False)
     monkeypatch.setattr(win, "_arm_analysis_watchdog", lambda: None)
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(win, "_pick_pending", False) is False, "preflight 실패에 보류가 남았다"

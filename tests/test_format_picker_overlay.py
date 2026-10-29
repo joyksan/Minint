@@ -3,11 +3,11 @@
 
 [v4.0.0][12] Task 4 이후: 위젯 API 대신 상태 모델·문자열 계약·시그널을 검증한다.
 """
-
 from PySide6.QtWidgets import QApplication
 
 from minint.media.variant import variants_from_lists
 from minint.ui.components.format_picker_overlay import FormatPickerOverlay
+from tests.support import call_view
 
 
 def _ensure_qapp():
@@ -228,7 +228,6 @@ def test_pick_click_selects_row_and_side():
     ctrl = _ctrl_for(v_list, a_list)
     view, console = _seeded_pick_view(ctrl)
 
-    import minint.ui.main_window as main_module
 
     refreshed = []
     fake = SimpleNamespace(
@@ -236,11 +235,13 @@ def test_pick_click_selects_row_and_side():
         console=console,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
-        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
+        _refresh_pick_spec=lambda: call_view(fake, '_refresh_pick_spec'),
     )
     fake = _with_pick_ctrl(fake)
+    fake._pick_ctrl._replace_analysis_stream_spec = (
+        lambda v, a, p: refreshed.append((v, a)))
     pos = _pos_for_row_id(view, console, 2, col=5)
-    assert main_module.MainWindow._on_pick_click(fake, pos) is True
+    assert call_view(fake, '_on_pick_click', pos) is True
     assert (ctrl.focus_column, ctrl.video_index) == ("video", 2)
     assert refreshed
 
@@ -251,7 +252,6 @@ def test_pick_click_ignores_non_data_and_overflow():
 
     from PySide6.QtCore import QPoint
 
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
@@ -266,9 +266,9 @@ def test_pick_click_ignores_non_data_and_overflow():
     )
     fake = _with_pick_ctrl(fake)
     # 비데이터행(헤더 행) 클릭은 통과.
-    assert main_module.MainWindow._on_pick_click(fake, QPoint(-10, -10)) is False
+    assert call_view(fake, '_on_pick_click', QPoint(-10, -10)) is False
     # 범위 밖(문서 끝 아래)은 무시.
-    assert main_module.MainWindow._on_pick_click(fake, QPoint(5, 100000)) is False
+    assert call_view(fake, '_on_pick_click', QPoint(5, 100000)) is False
 
 
 def test_app_wide_filter_routes_keys_regardless_of_focus():
@@ -289,9 +289,9 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
         action_bar=SimpleNamespace(url_input=SimpleNamespace()),
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
-        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
-        _on_pick_key=lambda k, m: main_module.MainWindow._on_pick_key(fake, k, m),
-        _pick_active=lambda: main_module.MainWindow._pick_active(fake),
+        _refresh_pick_spec=lambda: call_view(fake, '_refresh_pick_spec'),
+        _on_pick_key=lambda k, m: call_view(fake, '_on_pick_key', k, m),
+        _pick_active=lambda: fake._pick_ctrl._pick_active(),
     )
     fake = _with_pick_ctrl(fake)
     other_widget = SimpleNamespace()
@@ -425,7 +425,6 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
 
     from PySide6.QtCore import Qt
 
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     v_list, a_list = _sample_formats()
@@ -435,14 +434,16 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
         _format_picker_controller=ctrl,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a, p)),
-        _refresh_pick_spec=lambda: main_module.MainWindow._refresh_pick_spec(fake),
+        _refresh_pick_spec=lambda: call_view(fake, '_refresh_pick_spec'),
     )
     fake = _with_pick_ctrl(fake)
+    fake._pick_ctrl._replace_analysis_stream_spec = (
+        lambda v, a, p: refreshed.append((v, a, p)))
     assert ctrl.focus_column == "video"
-    main_module.MainWindow._on_pick_key(fake, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    call_view(fake, '_on_pick_key', Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert ctrl.focus_column == "audio"
     assert refreshed and refreshed[-1][0] == ctrl.selected_video_id
-    main_module.MainWindow._on_pick_key(fake, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    call_view(fake, '_on_pick_key', Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
     assert ctrl.focus_column == "video"
 
 
@@ -450,11 +451,10 @@ def test_refresh_pick_spec_noops_without_controller():
     """컨트롤러 없으면 카드 갱신도 조용히 스킵."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = SimpleNamespace(_format_picker_controller=None)
     fake = _with_pick_ctrl(fake)
-    main_module.MainWindow._refresh_pick_spec(fake)
+    call_view(fake, '_refresh_pick_spec')
 
 
 def test_entry_kind_structural_only():
@@ -601,7 +601,6 @@ def test_entry_click_toggles_row_and_all():
     """ENTRY 클릭 — 행 토글+포커스, all줄 전체토글."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     ctrl = _entry_ctrl(3)
@@ -611,25 +610,21 @@ def test_entry_click_toggles_row_and_all():
         fake = SimpleNamespace(_format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
-        return main_module.MainWindow._on_pick_click(
-            fake, _pos_for_row_id(view, console, ri, col=col))
+        return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
 
     assert run_click(1) is True
     assert ctrl.checked == {0, 2} and ctrl.focus_index == 1
     fake_all = SimpleNamespace(_format_picker_controller=ctrl,
                                console=console)
     fake_all = _with_pick_ctrl(fake_all)
-    assert main_module.MainWindow._on_pick_click(
-        fake_all, _pos_for_row_id(view, console, "all", col=3)) is True
+    assert call_view(fake_all, '_on_pick_click', _pos_for_row_id(view, console, 'all', col=3)) is True
     assert ctrl.checked == {0, 1, 2}  # 부분→전체
-    assert main_module.MainWindow._on_pick_click(
-        fake_all, _pos_for_row_id(view, console, "all", col=3)) is True
+    assert call_view(fake_all, '_on_pick_click', _pos_for_row_id(view, console, 'all', col=3)) is True
     assert ctrl.checked == set()  # 전체→해제
     # 범위 밖 행은 무시.
     from PySide6.QtCore import QPoint
 
-    assert main_module.MainWindow._on_pick_click(
-        fake_all, QPoint(5, 100000)) is False
+    assert call_view(fake_all, '_on_pick_click', QPoint(5, 100000)) is False
 
 
 def test_entry_key_routing():
@@ -638,31 +633,28 @@ def test_entry_key_routing():
 
     from PySide6.QtCore import Qt
 
-    import minint.ui.main_window as main_module
-
     _ensure_qapp()
     ctrl = _entry_ctrl(3)
     confirmed = []
     ctrl.entry_confirmed.connect(confirmed.append)
     fake = SimpleNamespace(_format_picker_controller=ctrl)
     fake = _with_pick_ctrl(fake)
-    key = main_module.MainWindow._on_entry_key
-    key(fake, Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
+    key = fake._pick_ctrl._on_entry_key
+    key(Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
     assert ctrl.focus_index == 1
-    key(fake, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+    key(Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert ctrl.checked == {0, 1, 2}
-    key(fake, Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
+    key(Qt.Key.Key_Left, Qt.KeyboardModifier.NoModifier)
     assert ctrl.checked == {0, 2}
-    key(fake, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier)
+    key(Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier)
     assert ctrl.checked == {0, 1, 2}
-    key(fake, Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
+    key(Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier)
     assert [e["title"] for e in confirmed[0]] == ["t0", "t1", "t2"]
 
 
 def _entry_fake():
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     replaced = []
 
@@ -696,16 +688,16 @@ def _entry_fake():
     fake.analyze_coord = AnalyzeCoordinator(fake)
     # 실메서드 바인딩 — 시그널 연결·종료 경로가 실코드로 돈다.
     fake._on_entry_confirmed = lambda entries: (
-        main_module.MainWindow._on_entry_confirmed(fake, entries))
+        call_view(fake, '_on_entry_confirmed', entries))
     fake._on_entry_cancelled = lambda: (
-        main_module.MainWindow._on_entry_cancelled(fake))
-    fake._close_pick = lambda: main_module.MainWindow._close_pick(fake)
+        call_view(fake, '_on_entry_cancelled'))
+    fake._close_pick = lambda: call_view(fake, '_close_pick')
     fake._on_entry_key = lambda k, m: (
-        main_module.MainWindow._on_entry_key(fake, k, m))
+        call_view(fake, '_on_entry_key', k, m))
     fake._on_pick_key = lambda k, m: (
-        main_module.MainWindow._on_pick_key(fake, k, m))
+        call_view(fake, '_on_pick_key', k, m))
     fake._install_pick_devices = lambda ctrl: (
-        main_module.MainWindow._install_pick_devices(fake, ctrl))
+        call_view(fake, '_install_pick_devices', ctrl))
     fake._clear_pick_key_handler = lambda: setattr(
         fake.action_bar, "pick_key_handler", None)
     return fake, replaced
@@ -713,7 +705,6 @@ def _entry_fake():
 
 def test_entry_open_builds_all_checked():
     """ENTRY 오픈 — url 없는 행 제거, 전체선택, 렌더."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
@@ -723,7 +714,7 @@ def test_entry_open_builds_all_checked():
         {"title": "p", "ie_key": "YoutubeTab", "duration": None,
          "url": "https://www.youtube.com/playlist?list=x"},
     ]}
-    main_module.MainWindow._show_entry_menu(fake, data)
+    call_view(fake, '_show_entry_menu', data)
     ctrl = fake._format_picker_controller
     assert [e["kind"] for e in ctrl.entries] == ["video", "Playlist"]
     assert ctrl.checked == {0, 1}
@@ -731,7 +722,6 @@ def test_entry_open_builds_all_checked():
 
 def test_entry_confirm_stores_and_closes():
     """ENTRY 확정 — 저장+닫힘, 다운로드는 안 함. 표시줄은 카드 L2가 맡는다."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
@@ -740,11 +730,10 @@ def test_entry_confirm_stores_and_closes():
         {"title": "b", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/b"},
         {"title": "c", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/c"},
     ]}
-    main_module.MainWindow._show_entry_menu(fake, data)
+    call_view(fake, '_show_entry_menu', data)
     ctrl = fake._format_picker_controller
     ctrl.toggle_index(0)
-    main_module.MainWindow._on_entry_confirmed(
-        fake, [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
+    call_view(fake, '_on_entry_confirmed', [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
     assert fake._confirmed_entries == {
         "seq": 7, "source": "",
         "urls": ["https://youtu.be/b", "https://youtu.be/c"],
@@ -755,13 +744,12 @@ def test_entry_confirm_stores_and_closes():
 
 def test_entry_cancel_forgets():
     """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
     fake._confirmed_entries = {"seq": 7, "urls": ["https://youtu.be/a"]}
     fake._format_picker_controller = _entry_ctrl(1)
-    main_module.MainWindow._on_entry_cancelled(fake)
+    call_view(fake, '_on_entry_cancelled')
     assert fake._confirmed_entries is None
     assert fake._format_picker_controller is None
 
@@ -769,7 +757,6 @@ def test_entry_cancel_forgets():
 def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
     from minint.control.download_coordinator import DownloadCoordinator
     from minint.control.state import AppPhase
 
@@ -794,49 +781,47 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     fake = _with_pick_ctrl(fake)
     fake.analyze_coord = AnalyzeCoordinator(fake)
     fake.download_coord = DownloadCoordinator(fake)
-    fake._start_download = lambda targets, v, a: started.append(targets)
-    fake._start_ids_for = lambda targets: main_module.MainWindow._start_ids_for(fake, targets)
+    fake.download_coord._start_download = (
+        lambda targets, v, a: started.append(targets))
+    fake._start_ids_for = lambda targets: call_view(fake, '_start_ids_for', targets)
     fake._split_batch_lines = lambda raw: (
-        main_module.MainWindow._split_batch_lines(fake, raw))
+        call_view(fake, '_split_batch_lines', raw))
     fake._open_batch_entry = lambda batch: None
     fake._confirmed_entry_targets = lambda: (
-        main_module.MainWindow._confirmed_entry_targets(fake))
+        call_view(fake, '_confirmed_entry_targets'))
     fake._confirmed_playlist_context = lambda urls: (
-        main_module.MainWindow._confirmed_playlist_context(fake, urls))
+        call_view(fake, '_confirmed_playlist_context', urls))
     fake._wrap_confirmed_targets = lambda targets: (
-        main_module.MainWindow._wrap_confirmed_targets(fake, targets))
+        call_view(fake, '_wrap_confirmed_targets', targets))
     return fake, started
 
 
 def test_toggle_uses_confirmed_subset():
-    import minint.ui.main_window as main_module
 
     urls = ["https://youtu.be/v1", "https://youtu.be/v2"]
     fake, started = _toggle_fake({"seq": 7, "source": "https://youtu.be/pl", "urls": urls})
-    main_module.MainWindow.toggle_download(fake)
+    call_view(fake, 'toggle_download')
     assert started == [urls]
 
 
 def test_toggle_ignores_stale_subset():
-    import minint.ui.main_window as main_module
 
     urls = ["https://youtu.be/v1"]
     # seq 불일치 → 파싱 경로 (입력=단일 URL이면 그대로 1건).
     fake, started = _toggle_fake(
         {"seq": 6, "source": "https://youtu.be/pl", "urls": urls},
         Dassault="https://youtu.be/v9")
-    main_module.MainWindow.toggle_download(fake)
+    call_view(fake, 'toggle_download')
     assert started and started[0] != [urls]
 
 
 def test_toggle_cleared_input_does_not_redownload():
-    import minint.ui.main_window as main_module
 
     urls = ["https://youtu.be/v1"]
     # 다운로드 후 입력 clear → 파싱 빈손 → 중단 (subset 재탕 금지).
     fake, started = _toggle_fake(
         {"seq": 7, "source": "https://youtu.be/pl", "urls": urls}, Dassault="")
-    main_module.MainWindow.toggle_download(fake)
+    call_view(fake, 'toggle_download')
     assert started == []
 
 
@@ -863,14 +848,13 @@ def test_classify_target_kind():
 
 def test_split_batch_lines_drops_invalid_quietly(tmp_path):
     """배치 분해 — 무효 제거, 전량 무효면 빈손 (빨간 줄 없음)."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     from types import SimpleNamespace
 
     fake = SimpleNamespace()
     fake = _with_pick_ctrl(fake)
-    split = lambda raw: main_module.MainWindow._split_batch_lines(fake, raw)
+    split = lambda raw: call_view(fake, '_split_batch_lines', raw)
     assert split("https://youtu.be/a\nhello\n\n# c\nwww.youtu.be/b") == [
         "https://youtu.be/a", "https://www.youtu.be/b"]
     assert split("hello\nworld") == []
@@ -886,7 +870,6 @@ def test_toggle_multi_opens_entry_not_download():
     """복수 타겟 Start → ENTRY 오픈, 다운로드는 다음 Start."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
     from minint.control.state import AppPhase
 
     _ensure_qapp()
@@ -909,14 +892,18 @@ def test_toggle_multi_opens_entry_not_download():
     from minint.control.download_coordinator import DownloadCoordinator
 
     fake = _with_pick_ctrl(fake)
+    fake.analyze_coord = SimpleNamespace(
+        _confirmed_entry_targets=lambda: None,
+        _wrap_confirmed_targets=lambda targets: targets,
+    )
     fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda t, v, a: started.append(t)
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
-        main_module.MainWindow._split_batch_lines(fake, raw))
+        call_view(fake, '_split_batch_lines', raw))
     fake._pick_ctrl._open_batch_entry = lambda batch: opened.append(batch)
     fake._open_batch_entry = lambda batch: opened.append(batch)
-    main_module.MainWindow.toggle_download(fake)
+    call_view(fake, 'toggle_download')
     assert started == []
     assert opened == [["https://youtu.be/a", "https://youtu.be/b"]]
 
@@ -925,7 +912,6 @@ def test_toggle_single_invalid_still_fails():
     """단일 무효 URL은 기존 FAIL 유지 (조용한 귀환은 배치만)."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
     from minint.control.state import AppPhase
 
     _ensure_qapp()
@@ -946,13 +932,17 @@ def test_toggle_single_invalid_still_fails():
     from minint.control.download_coordinator import DownloadCoordinator
 
     fake = _with_pick_ctrl(fake)
+    fake.analyze_coord = SimpleNamespace(
+        _confirmed_entry_targets=lambda: None,
+        _wrap_confirmed_targets=lambda targets: targets,
+    )
     fake.download_coord = DownloadCoordinator(fake)
     fake._start_download = lambda t, v, a: None
     fake._confirmed_entry_targets = lambda: None
     fake._split_batch_lines = lambda raw: (
-        main_module.MainWindow._split_batch_lines(fake, raw))
+        call_view(fake, '_split_batch_lines', raw))
     fake._pick_ctrl._open_batch_entry = lambda batch: None
-    main_module.MainWindow.toggle_download(fake)
+    call_view(fake, 'toggle_download')
     assert any("invalid url" in str(getattr(m, "msg", m)) for m in logs)
 
 
@@ -972,8 +962,7 @@ def test_pick_flow_routes_playlist_to_entry():
     )
     fake = _with_pick_ctrl(fake)
     fake._pick_ctrl._open_entry = lambda data: opened.append(data)
-    fake._pick_ctrl._start_pick_flow(
-        "https://www.youtube.com/playlist?list=x")
+    call_view(fake._pick_ctrl, '_start_pick_flow', 'https://www.youtube.com/playlist?list=x')
     assert opened and opened[0]["is_playlist"] is True
 
 
@@ -994,7 +983,6 @@ def test_entry_click_outside_box_moves_focus_only():
     """체크박스 밖 클릭 — 포커스만, 토글 없음."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     ctrl = _entry_ctrl(3)
@@ -1004,8 +992,7 @@ def test_entry_click_outside_box_moves_focus_only():
         fake = SimpleNamespace(_format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
-        return main_module.MainWindow._on_pick_click(
-            fake, _pos_for_row_id(view, console, ri, col=col))
+        return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
 
     assert run_click(1, 20) is True  # 제목 영역
     assert ctrl.focus_index == 1
@@ -1041,9 +1028,9 @@ def test_space_routing_entry_only():
         action_bar=SimpleNamespace(url_input=SimpleNamespace()))
     ui = _with_pick_ctrl(ui)
     ui._format_picker_controller = _entry_ctrl(3)
-    ui._on_entry_key = lambda k, m: main_module.MainWindow._on_entry_key(ui, k, m)
-    ui._on_pick_key = lambda k, m: main_module.MainWindow._on_pick_key(ui, k, m)
-    ui._pick_active = lambda: main_module.MainWindow._pick_active(ui)
+    ui._on_entry_key = lambda k, m: call_view(ui, '_on_entry_key', k, m)
+    ui._on_pick_key = lambda k, m: call_view(ui, '_on_pick_key', k, m)
+    ui._pick_active = lambda: ui._pick_ctrl._pick_active()
     assert main_module.MainWindow.eventFilter(
         ui, object(), _FakeEvent(Qt.Key.Key_Space)) is True
     assert ui._format_picker_controller.checked == set()
@@ -1058,7 +1045,6 @@ def test_space_routing_entry_only():
 
 def test_entry_confirm_playlists_video_total():
     """P2 — 전부 플리 확정 시 video_total 기록 (표시줄 없음)."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
@@ -1071,19 +1057,13 @@ def test_entry_confirm_playlists_video_total():
             {"title": "w1", "url": "https://youtu.be/w1"},
         ],
     }}
-    main_module.MainWindow._on_entry_confirmed(fake, [
-        {"title": "pa", "kind": "Playlist",
-         "url": "https://www.youtube.com/playlist?list=a"},
-        {"title": "pb", "kind": "Playlist",
-         "url": "https://www.youtube.com/playlist?list=b"},
-    ])
+    call_view(fake, '_on_entry_confirmed', [{'title': 'pa', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=a'}, {'title': 'pb', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=b'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
     assert fake._confirmed_entries["video_total"] == 3
 
 
 def test_entry_confirm_mixed_stores_flat_urls():
     """P2 — 혼합 확정 시 평탄 URL 저장 (표시줄 없음)."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
@@ -1092,11 +1072,7 @@ def test_entry_confirm_mixed_stores_flat_urls():
             {"title": "v1", "url": "https://youtu.be/v1"},
         ],
     }}
-    main_module.MainWindow._on_entry_confirmed(fake, [
-        {"title": "v", "kind": "video", "url": "https://youtu.be/v"},
-        {"title": "pa", "kind": "Playlist",
-         "url": "https://www.youtube.com/playlist?list=a"},
-    ])
+    call_view(fake, '_on_entry_confirmed', [{'title': 'v', 'kind': 'video', 'url': 'https://youtu.be/v'}, {'title': 'pa', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=a'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
     assert fake._confirmed_entries["download_urls"] == [
         "https://youtu.be/v", "https://youtu.be/v1"]
@@ -1104,16 +1080,10 @@ def test_entry_confirm_mixed_stores_flat_urls():
 
 def test_entry_confirm_stores_urls_without_spec_line():
     """확정 저장에 표시줄 없음 — 카드 L2가 말한다."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, replaced = _entry_fake()
-    main_module.MainWindow._on_entry_confirmed(fake, [
-        {"title": "a", "kind": "video", "duration": 60,
-         "url": "https://youtu.be/a"},
-        {"title": "b", "kind": "video", "duration": 60,
-         "url": "https://youtu.be/b"},
-    ])
+    call_view(fake, '_on_entry_confirmed', [{'title': 'a', 'kind': 'video', 'duration': 60, 'url': 'https://youtu.be/a'}, {'title': 'b', 'kind': 'video', 'duration': 60, 'url': 'https://youtu.be/b'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
     assert fake._confirmed_entries["urls"] == [
         "https://youtu.be/a", "https://youtu.be/b"]
@@ -1121,7 +1091,6 @@ def test_entry_confirm_stores_urls_without_spec_line():
 
 def test_entry_open_shows_playlist_member_total():
     """P10 — 플리 행에 전개 멤버 합 시간 (버리면 낭비)."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
@@ -1133,14 +1102,13 @@ def test_entry_open_shows_playlist_member_total():
         {"title": "v2", "duration": 120, "url": "https://youtu.be/v2"},
         {"title": "v3", "url": "https://youtu.be/v3"},
     ]}}
-    main_module.MainWindow._show_entry_menu(fake, data)
+    call_view(fake, '_show_entry_menu', data)
     ctrl = fake._format_picker_controller
     assert ctrl.entries[0]["duration"] == 180
 
 
 def test_entry_open_playlist_without_expansion_stays_unknown():
     """P10 — 전개 없으면 --:-- 유지."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
@@ -1148,7 +1116,7 @@ def test_entry_open_playlist_without_expansion_stays_unknown():
         {"title": "p", "ie_key": "YoutubeTab", "duration": None,
          "url": "https://www.youtube.com/playlist?list=x"},
     ]}
-    main_module.MainWindow._show_entry_menu(fake, data)
+    call_view(fake, '_show_entry_menu', data)
     ctrl = fake._format_picker_controller
     assert ctrl.entries[0]["duration"] is None
 
@@ -1177,7 +1145,6 @@ def test_entry_table_dynamic_widths_and_count():
 
 def test_entry_open_passes_playlist_count():
     """P10 — count는 expanded 멤버 수."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
@@ -1188,14 +1155,13 @@ def test_entry_open_passes_playlist_count():
         {"title": "v1", "duration": 60, "url": "https://youtu.be/v1"},
         {"title": "v2", "duration": 120, "url": "https://youtu.be/v2"},
     ]}}
-    main_module.MainWindow._show_entry_menu(fake, data)
+    call_view(fake, '_show_entry_menu', data)
     ctrl = fake._format_picker_controller
     assert ctrl.entries[0]["count"] == 2
 
 
 def test_entry_confirm_expands_playlists_to_videos():
     """T1 — 확정 시점에 플리를 비디오로 펼친다 (순서 유지·실패분 폴백)."""
-    import minint.ui.main_window as main_module
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
@@ -1216,7 +1182,7 @@ def test_entry_confirm_expands_playlists_to_videos():
          "url": "https://www.youtube.com/playlist?list=empty"},
         {"title": "v", "kind": "video", "url": "https://youtu.be/solo"},
     ]
-    main_module.MainWindow._on_entry_confirmed(fake, entries)
+    call_view(fake, '_on_entry_confirmed', entries)
     saved = fake._confirmed_entries
     assert saved["urls"] == [
         "https://www.youtube.com/playlist?list=x",
@@ -1226,5 +1192,5 @@ def test_entry_confirm_expands_playlists_to_videos():
         "https://youtu.be/v1", "https://youtu.be/v2",
         "https://www.youtube.com/playlist?list=empty",
         "https://youtu.be/solo"]
-    got = main_module.MainWindow._confirmed_entry_targets(fake)
+    got = call_view(fake, '_confirmed_entry_targets')
     assert got == saved["download_urls"]

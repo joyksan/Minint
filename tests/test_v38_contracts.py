@@ -20,6 +20,7 @@ import minint.pipeline.target_downloader as _td
 from minint.core import client_opts
 from minint.infra import components_registry as components
 from minint.infra import node_provider
+from tests.support import call_view
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -301,7 +302,7 @@ class TestAnalyzeErrorResetAndCookiePopup:
             append_concise_log=lambda *a, **k: None,
         )
         win._pick_ctrl = PickController(win)
-        win._close_pick = lambda: win._pick_ctrl._close_pick()
+        win._close_pick = lambda: call_view(win._pick_ctrl, '_close_pick')
         AnalyzeCoordinator(win).on_analyze_error(
             log_error.classify("network error"))
         assert win.extracted_data == {"info": None, "variants": []}
@@ -331,21 +332,24 @@ class TestUrlGateWiring:
     def _win(self):
         from types import SimpleNamespace
 
+        from minint.control.download_coordinator import DownloadCoordinator
+
         lines, started = [], []
         fake = SimpleNamespace(
             append_concise_log=lambda ev, *a, **k: lines.append(ev),
-            download_coord=SimpleNamespace(
-                _start_download=lambda *a, **k: started.append(a),
-            ),
         )
+        coord = DownloadCoordinator.__new__(DownloadCoordinator)
+        coord.win = fake
+        coord.starter = SimpleNamespace(
+            _start_download=lambda *a, **k: started.append(a))
+        fake.download_coord = coord
         return fake, lines, started
 
     def test_start_download_rejects_invalid_url_before_worker(self):
         """[2차 방어선] 잘못된 URL은 워커를 구동하지 않고 ANAL FAIL 한 줄."""
-        from minint.ui.main_window import MainWindow
 
         fake, lines, started = self._win()
-        MainWindow._start_download(fake, ["afqweqasd"], "auto", "auto")
+        call_view(fake, '_start_download', ['afqweqasd'], 'auto', 'auto')
 
         assert started == [], "잘못된 URL인데 워커가 구동됐다"
         assert len(lines) == 1
@@ -354,12 +358,9 @@ class TestUrlGateWiring:
 
     def test_start_download_passes_valid_urls(self):
         """정상 URL은 그대로 워커 경로로 넘긴다 — 방어선이 과잉 차단하지 않는다."""
-        from minint.ui.main_window import MainWindow
 
         fake, lines, started = self._win()
-        MainWindow._start_download(
-            fake, ["https://youtu.be/abcDEFghijk"], "auto", "auto",
-        )
+        call_view(fake, '_start_download', ['https://youtu.be/abcDEFghijk'], 'auto', 'auto')
 
         assert lines == []
         assert started == [(["https://youtu.be/abcDEFghijk"], "auto", "auto")]

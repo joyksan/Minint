@@ -42,7 +42,7 @@ class MainWindowKeysMixin:
         # [ENTRY Space] 전체토글은 ENTRY 전용 — 포맷 표에선 Space를 삼키지
         # 않는다 (버튼 키보드 확정이 죽는다). 컨트롤러 종류로 분기.
         # (delegate 경유 — fake override와 prod 동일 경로)
-        if event.type() == QEvent.Type.KeyPress and self._pick_active():
+        if event.type() == QEvent.Type.KeyPress and self._pick_ctrl._pick_active():
             from PySide6.QtWidgets import QApplication
 
             from minint.ui.components.format_picker_overlay import (
@@ -54,7 +54,10 @@ class MainWindowKeysMixin:
                     getattr(self, "_format_picker_controller", None),
                     EntryPickerController)
                 # ENTRY는 전용 핸들러 (Space 전체토글 포함), 포맷은 기존 핸들러.
-                handler = self._on_entry_key if is_entry else self._on_pick_key
+                handler = (
+                    self._pick_ctrl._on_entry_key
+                    if is_entry else self._pick_ctrl._on_pick_key
+                )
                 if event.key() == Qt.Key.Key_Space:
                     if is_entry:
                         handler(event.key(), event.modifiers())
@@ -65,9 +68,6 @@ class MainWindowKeysMixin:
         # QObject 기본값 False — 대역(SimpleNamespace) 테스트 호환을 위해
         # super() 호출 대신 직접 반환한다 (기본 구현도 False다).
         return False
-
-    def _pick_active(self):
-        return self._pick_ctrl._pick_active()
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -108,27 +108,27 @@ class MainWindowKeysMixin:
                     else:
                         ctrl.on_tab()
                     event.accept()
-                    self._refresh_pick_spec()
+                    self._pick_ctrl._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Up:
                     ctrl.on_up()
                     event.accept()
-                    self._refresh_pick_spec()
+                    self._pick_ctrl._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Down:
                     ctrl.on_down()
                     event.accept()
-                    self._refresh_pick_spec()
+                    self._pick_ctrl._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Left:
                     ctrl.on_left()
                     event.accept()
-                    self._refresh_pick_spec()
+                    self._pick_ctrl._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Right:
                     ctrl.on_right()
                     event.accept()
-                    self._refresh_pick_spec()
+                    self._pick_ctrl._refresh_pick_spec()
                     return
                 if key == Qt.Key.Key_Return or key == Qt.Key.Key_Enter:
                     ctrl.on_enter()
@@ -164,7 +164,7 @@ class MainWindowKeysMixin:
                 except Exception:  # noqa: BLE001 — 판정 실패 시 진행
                     _focused = True
                 if _focused:
-                    self.toggle_download()
+                    self.download_coord.toggle_download()
                     event.accept()
                     return
         super().keyPressEvent(event)

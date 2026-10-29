@@ -19,6 +19,7 @@ import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
 from minint.control.state import AppState, ProvisioningState
 from minint.media.variant import variants_from_lists
+from tests.support import call_view
 
 
 class _FakeInput:
@@ -65,6 +66,7 @@ class _FakeMain:
         from minint.control.download_coordinator import DownloadCoordinator
 
         self.download_coord = DownloadCoordinator(self)
+        self.download_coord._start_download = self._start_download
         self._startup_completed = True
         self.base_anim_url = url
         self._pot_manager = SimpleNamespace(
@@ -119,7 +121,7 @@ class _FakeMain:
         self._analysis_watchdog_active = False
 
     def _start_ids_for(self, targets):
-        return main_module.MainWindow._start_ids_for(self, targets)
+        return call_view(self, '_start_ids_for', targets)
 
     def _arm_analysis_watchdog(self):
         main_module.MainWindow._arm_analysis_watchdog(self)
@@ -142,7 +144,7 @@ class _FakeMain:
         return main_module.MainWindow._maybe_retry_analysis(self, err_msg)
 
     def toggle_download(self):
-        main_module.MainWindow.toggle_download(self)
+        call_view(self, 'toggle_download')
 
     def on_url_changed(self):
         main_module.MainWindow.on_url_changed(self)
@@ -170,43 +172,43 @@ class _FakeMain:
         self.started.append((targets, v_id, a_id))
 
     def _confirmed_entry_targets(self):
-        return main_module.MainWindow._confirmed_entry_targets(self)
+        return call_view(self, '_confirmed_entry_targets')
 
     def _show_pick_menu(self, data):
-        main_module.MainWindow._show_pick_menu(self, data)
+        call_view(self, '_show_pick_menu', data)
 
     def _install_pick_devices(self, ctrl):
-        main_module.MainWindow._install_pick_devices(self, ctrl)
+        call_view(self, '_install_pick_devices', ctrl)
 
     def _split_batch_lines(self, raw):
-        return main_module.MainWindow._split_batch_lines(self, raw)
+        return call_view(self, '_split_batch_lines', raw)
 
     def _open_batch_entry(self, batch):
-        return main_module.MainWindow._open_batch_entry(self, batch)
+        return call_view(self, '_open_batch_entry', batch)
 
     def _open_pick(self, data):
-        main_module.MainWindow._open_pick(self, data)
+        call_view(self, '_open_pick', data)
 
     def _close_pick(self):
-        main_module.MainWindow._close_pick(self)
+        call_view(self, '_close_pick')
 
     def _refresh_entry_picker(self, data):
-        main_module.MainWindow._refresh_entry_picker(self, data)
+        call_view(self, '_refresh_entry_picker', data)
 
     def _spec_component_id(self):
-        return main_module.MainWindow._spec_component_id(self)
+        return call_view(self, '_spec_component_id')
 
     def _on_pick_key(self, key, modifiers):
-        main_module.MainWindow._on_pick_key(self, key, modifiers)
+        call_view(self, '_on_pick_key', key, modifiers)
 
     def _clear_pick_key_handler(self):
-        main_module.MainWindow._clear_pick_key_handler(self)
+        call_view(self, '_clear_pick_key_handler')
 
     def _on_format_confirmed(self, v_id, a_id):
-        main_module.MainWindow._on_format_confirmed(self, v_id, a_id)
+        call_view(self, '_on_format_confirmed', v_id, a_id)
 
     def _on_format_cancelled(self):
-        main_module.MainWindow._on_format_cancelled(self)
+        call_view(self, '_on_format_cancelled')
 
     def _discard_analysis_result(self):
         pass
@@ -230,7 +232,7 @@ def test_analyzing_cleared_on_success_unlocks_enter():
     assert m.ctrl.analyzing is False
     assert m.get_current_app_state() == "IDLE"
     # ENTER (toggle_download) — ANALYZING에 갇히면 started가 비어 있다.
-    m.toggle_download()
+    call_view(m, 'toggle_download')
     assert m.started == [(["https://youtu.be/abcDEFghijk"], "auto", "auto")]
 
 
@@ -254,7 +256,7 @@ def test_start_silent_while_analyzing_is_quiet():
     emitted = []
     m.append_concise_log = lambda *a, **k: emitted.append(a)
 
-    m.toggle_download()
+    call_view(m, 'toggle_download')
 
     assert emitted == [], f"분석 중 Start가 로그를 냈다: {emitted}"
     assert m.started == [], "분석 중 Start가 다운로드를 시작했다"
@@ -296,7 +298,7 @@ def test_replace_targets_current_generation_only():
     m._extracted_seq = 2
     calls = []
     m.console.replace_component = lambda cid, msg, **kw: calls.append(cid) or True
-    main_module.MainWindow._replace_analysis_stream_spec(m, "137", "", "YT")
+    call_view(m, '_replace_analysis_stream_spec', '137', '', 'YT')
     assert calls == ["analysis-stream-spec-2"], calls
 
 
@@ -364,7 +366,7 @@ def test_refresh_skips_foreign_generation():
     try:
         # 새 세대 분석 도착 (카드만 갱신, 표는 rebuild 경로가 따로 담당)
         m._extracted_seq = old_seq + 1
-        main_module.MainWindow._refresh_pick_spec(m)
+        call_view(m, '_refresh_pick_spec')
     finally:
         m.console.replace_component = orig
     assert replaced == [], f"외래 세대가 카드를 덮었다: {replaced}"
@@ -402,7 +404,7 @@ def test_cache_hit_skipped_while_new_analysis_running(monkeypatch):
     monkeypatch.setattr(
         m.ctrl, "spawn_analyzer", lambda *a, **k: spawns.append((a, k))
     )
-    main_module.MainWindow._start_pick_flow(m, "https://youtu.be/abcDEFghijk")
+    call_view(m, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(m, "_format_picker_controller", None) is None
     assert len(spawns) == 1
     assert spawns[0][1].get("deep", False) is False
@@ -541,7 +543,7 @@ def test_toggle_download_chains_analysis_if_not_analyzed():
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
 
-    m.toggle_download()
+    call_view(m, 'toggle_download')
 
     assert analyzed == [True], "미분석 URL에서 run_analysis가 체이닝되어야 한다"
     assert m.started == [], "_start_download가 실행되지 않아야 한다"
@@ -564,7 +566,7 @@ def test_toggle_download_chains_analysis_if_canceled():
     m.run_analysis = lambda: analyzed.append(True)
 
     # 이 상태에서 Start (toggle_download)
-    m.toggle_download()
+    call_view(m, 'toggle_download')
 
     assert analyzed == [True], "취소 후 Start 시 run_analysis가 체이닝되어야 한다"
     assert m.started == [], "취소 상태에서 깡통 다운로드가 시작되면 안 된다"
@@ -579,7 +581,7 @@ def test_toggle_download_proceeds_when_analyzed():
     analyzed = []
     m.run_analysis = lambda: analyzed.append(True)
 
-    m.toggle_download()
+    call_view(m, 'toggle_download')
 
     assert analyzed == [], "분석済 상태에서는 run_analysis가 다시 불리지 않는다"
     assert len(m.started) == 1, "정상적으로 다운로드가 시작되어야 한다"

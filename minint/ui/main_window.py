@@ -57,7 +57,6 @@ from minint.ui.input_surface import MainWindowInputMixin
 from minint.ui.key_routing import MainWindowKeysMixin
 from minint.ui.log_windows import MainWindowLogsMixin, _GuiLogBridge
 from minint.ui.pick_controller import PickController
-from minint.ui.pick_delegates import MainWindowPickDelegatesMixin
 from minint.ui.window_lifecycle import MainWindowLifecycleMixin, _mark_session_begin
 
 try:
@@ -123,7 +122,6 @@ class MainWindow(
     MainWindowLogsMixin,
     MainWindowKeysMixin,
     MainWindowInputMixin,
-    MainWindowPickDelegatesMixin,
     QMainWindow,
 ):
     def __init__(self):
@@ -136,7 +134,7 @@ class MainWindow(
 
         self.setStyleSheet(theme.TUI_STYLE)
 
-        self.cfg = self._load_config()
+        self.cfg = config.load_config()
 
         # 상태 컨테이너가 세션 상태의 단일 소유자다. 컨트롤러는 상태/워커만 갖는다.
         self.state = AppState()
@@ -548,22 +546,6 @@ class MainWindow(
         coord = self.analyze_coord
         return coord.clear_analysis_progress_slot()
 
-    # ── TXT enrich 드라이버 생명주기 (T-3) ──────────────────────────
-    def _start_txt_enrich(self, batch_id: str, stale_only: bool=False, _after=None):
-        return self._enrich_ctrl._start_txt_enrich(batch_id, stale_only, _after)
-
-    def _on_txt_enrich_finished(self, batch_id, entries, expanded, gen=0):
-        return self._enrich_ctrl._on_txt_enrich_finished(batch_id, entries, expanded, gen)
-
-    def _stop_txt_enrich(self, batch_id: str):
-        return self._enrich_ctrl._stop_txt_enrich(batch_id)
-
-    def _stop_all_txt_enrich(self):
-        return self._enrich_ctrl._stop_all_txt_enrich()
-
-    def _wait_txt_stopping(self, timeout_ms: int=1500):
-        return self._enrich_ctrl._wait_txt_stopping(timeout_ms)
-
     def stop_analysis_anim(self, ok=True):
         """ANAL 마감 조판 — Coordinator 위임 껍데기."""
         coord = self.analyze_coord
@@ -701,7 +683,7 @@ class MainWindow(
         """
         if self.state.provisioning.deps_error_msg:
             return self._retry_deps()
-        return self.toggle_download()
+        return self.download_coord.toggle_download()
 
     def update_ui_state(self):
         state = self.get_current_app_state()

@@ -23,6 +23,7 @@ import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
 from minint.media.variant import variants_from_lists
 from minint.workers.updater import UpdateWorker
+from tests.support import call_view
 
 # 게이트 하드닝 상수 — 소스와 값이 어긋나면 테스트가 즉시 잡아낸다.
 _FALLBACK_GRACE_MS = main_module._FALLBACK_GRACE_MS
@@ -185,19 +186,19 @@ class _DlFake:
         return main_module.MainWindow.get_current_app_state(self)
 
     def toggle_download(self):
-        main_module.MainWindow.toggle_download(self)
+        call_view(self, 'toggle_download')
 
     def _start_ids_for(self, targets):
-        return main_module.MainWindow._start_ids_for(self, targets)
+        return call_view(self, '_start_ids_for', targets)
 
     def _confirmed_entry_targets(self):
-        return main_module.MainWindow._confirmed_entry_targets(self)
+        return call_view(self, '_confirmed_entry_targets')
 
     def _split_batch_lines(self, raw):
-        return main_module.MainWindow._split_batch_lines(self, raw)
+        return call_view(self, '_split_batch_lines', raw)
 
     def _open_batch_entry(self, batch):
-        return main_module.MainWindow._open_batch_entry(self, batch)
+        return call_view(self, '_open_batch_entry', batch)
 
     def _preflight_deps_check(self) -> bool:
         """테스트용 — 항상 True 반환하여 deps 체크 통과."""
@@ -418,7 +419,7 @@ def test_state_startup_before_unlock():
 def test_toggle_download_queues_while_pot_busy():
     """프리웜 진행 중 ENTER는 큐잉 분기로 진입해 대기한다(사문 코드 부활 증명)."""
     fake = _DlFake()
-    fake.toggle_download()
+    call_view(fake, 'toggle_download')
     assert fake._pending_download is not None
     assert fake._pending_download[1:] == ("auto", "auto")
     assert any("queued" in line for line in fake.logs)

@@ -488,7 +488,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 a_id = str(a_rows[0].get("format_id") or a_rows[0].get("id") or "")
             if v_id or a_id:
                 platform_tag = win._platform_of_url() if hasattr(win, "_platform_of_url") else "YT"
-                win._replace_analysis_stream_spec(v_id, a_id, platform_tag)
+                self._replace_analysis_stream_spec(v_id, a_id, platform_tag)
         self.sync_audio_mode()
 
     def sync_audio_mode(self) -> int:
@@ -593,7 +593,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 ctrl.focus_column = "video"
                 ctrl.video_index = ri
                 ctrl.sync_selection()
-                self.win._refresh_pick_spec()
+                self._refresh_pick_spec()
                 return True
             if getattr(ctrl, "_audio_only", False):
                 # [A-2] 단일열이라 좌우 구분 없음 — 행 클릭은 오디오 선택.
@@ -602,7 +602,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                     return False
                 ctrl.audio_index = ri
                 ctrl.sync_selection()
-                self.win._refresh_pick_spec()
+                self._refresh_pick_spec()
                 return True
             audio_start = picker_audio_start(ctrl.video_rows, ctrl.audio_rows)
             if col >= audio_start:
@@ -618,7 +618,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
                 ctrl.focus_column = "video"
                 ctrl.video_index = ri
             ctrl.sync_selection()
-            self.win._refresh_pick_spec()
+            self._refresh_pick_spec()
             return True
         except Exception:  # noqa: BLE001 — 클릭 실패는 기본 동작으로
             return False
@@ -652,7 +652,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             ctrl.on_enter()
             return
         # [선택-메타 실시간 연동] 이동마다 분석 카드 2행을 현재 선택으로 갱신.
-        self.win._refresh_pick_spec()
+        self._refresh_pick_spec()
 
     def _pick_first_url(self) -> str:
         """픽 대상 선두 URL — _pick_targets 우선, 없으면 현 분석/입력 URL."""
@@ -673,7 +673,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
     def _sync_pick_ids_to_tasks(self, v_id: str, a_id: str, first_url: str = "") -> None:
         """픽 ID를 매칭 태스크·배치에 기록하고 카드를 갱신한다 (확정/실시간 공용)."""
         if not first_url:
-            pick_first = getattr(self.win, "_pick_first_url", None)
+            pick_first = getattr(self, "_pick_first_url", None)
             if callable(pick_first):
                 first_url = pick_first()
             else:  # 최소 계약 테스트용 SimpleNamespace 호환 — 타깃 직접 해석
@@ -813,12 +813,12 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         # [TaskCard] 확정 포맷을 매칭 태스크에 기록 — 실시간(_refresh_pick_spec)과
         # 같은 헬퍼로. 렌더러가 선택 포맷에서 해상도·코덱·ID를 도출하므로 L2가 따라간다.
         # 최소 계약 테스트(SimpleNamespace) 호환 — 헬퍼 없으면 저장까지만 수행.
-        sync = getattr(self.win, "_sync_pick_ids_to_tasks", None)
+        sync = getattr(self, "_sync_pick_ids_to_tasks", None)
         if callable(sync):
             sync(v_id, a_id, first_url)
         # [고아 추적] 확정줄 소유 태스크 — [x] 때 함께 치운다.
         with guard(Boundary.UI_SLOT, "pick_controller._on_format_confirmed:873"):
-            _note = getattr(self.win, "_note_spec_owner_for_url", None)
+            _note = getattr(self, "_note_spec_owner_for_url", None)
             if callable(_note):
                 _note(first_url)
         self.win.update_ui_state()

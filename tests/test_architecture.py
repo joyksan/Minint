@@ -128,6 +128,6 @@ def test_composition_surface_does_not_grow(tool):
         for path in tool.sources()
     }
     forwarders, total = tool.forwarder_counts(trees)
-    assert tool.composed_methods() <= 150
-    assert total <= 150
-    assert forwarders <= 58
+    assert tool.composed_methods() <= 92
+    assert total <= 92
+    assert forwarders <= 9

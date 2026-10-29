@@ -1,9 +1,9 @@
 """Start 배치 확장 + 고아 정리 — 원 URL 단일 호출 금지, 좀비 [P] 방지."""
-
 import pytest
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.ui.main_window import MainWindow
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -47,19 +47,19 @@ def _head(win, kind="playlist", entries=True):
 class TestBatchForSourceUrl:
     def test_match_playlist(self, win) -> None:
         b = _head(win)
-        assert win._batch_for_source_url(PL_URL) is b
+        assert call_view(win, '_batch_for_source_url', PL_URL) is b
 
     def test_no_match_single(self, win) -> None:
         _head(win)
-        assert win._batch_for_source_url(VIDS[0]) is None
+        assert call_view(win, '_batch_for_source_url', VIDS[0]) is None
 
     def test_empty_entries_ignored(self, win) -> None:
         _head(win, entries=False)
-        assert win._batch_for_source_url(PL_URL) is None
+        assert call_view(win, '_batch_for_source_url', PL_URL) is None
 
     def test_txt_kind_ignored(self, win) -> None:
         _head(win, kind="txt")
-        assert win._batch_for_source_url(PL_URL) is None
+        assert call_view(win, '_batch_for_source_url', PL_URL) is None
 
 
 class TestToggleExpands:
@@ -68,14 +68,14 @@ class TestToggleExpands:
         win.action_bar.url_input.setText(PL_URL)
         win._startup_completed = True
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
-        monkeypatch.setattr(win, "_confirmed_entry_targets",
+        monkeypatch.setattr(win.analyze_coord, "_confirmed_entry_targets",
                             lambda: None)
         spawned = {}
         monkeypatch.setattr(
             win.ctrl, "spawn_worker",
             lambda targets, cfg, *a, **k: spawned.update(
                 urls=[getattr(t, "url", t) for t in targets], cfg=cfg))
-        win.download_coord.toggle_download()
+        call_view(win.download_coord, 'toggle_download')
         qapp.processEvents()
         assert sorted(spawned["urls"]) == sorted(VIDS)
         assert PL_URL not in spawned["urls"]
@@ -92,14 +92,14 @@ class TestToggleExpands:
         win._startup_completed = True
         monkeypatch.setattr(win, "_preflight_deps_check", lambda: True)
         monkeypatch.setattr(win, "_is_url_analyzed", lambda u=None: True)
-        monkeypatch.setattr(win, "_confirmed_entry_targets",
+        monkeypatch.setattr(win.analyze_coord, "_confirmed_entry_targets",
                             lambda: None)
         spawned = {}
         monkeypatch.setattr(
             win.ctrl, "spawn_worker",
             lambda targets, cfg, *a, **k: spawned.update(
                 urls=[getattr(t, "url", t) for t in targets], cfg=cfg))
-        win.download_coord.toggle_download()
+        call_view(win.download_coord, 'toggle_download')
         qapp.processEvents()
         assert spawned["urls"] == [VIDS[0]]
         assert "member_map" not in spawned["cfg"]
@@ -126,7 +126,7 @@ class TestOrphanSweep:
                         [zombie, fresh])
         qapp.processEvents()
         monkeypatch.setattr(win.ctrl, "spawn_worker", lambda *a, **k: None)
-        win.download_coord._start_download([VIDS[1]], "auto", "auto")
+        call_view(win.download_coord, '_start_download', [VIDS[1]], 'auto', 'auto')
         qapp.processEvents()
         assert zombie.state == TaskState.ABORTED
         assert fresh.state == TaskState.DOWNLOADING
@@ -139,6 +139,6 @@ class TestOrphanSweep:
                              state=TaskState.QUEUED)
         win.task_manager.add_task(fresh, auto_start=False)
         monkeypatch.setattr(win.ctrl, "spawn_worker", lambda *a, **k: None)
-        win.download_coord._start_download([VIDS[1]], "auto", "auto")
+        call_view(win.download_coord, '_start_download', [VIDS[1]], 'auto', 'auto')
         qapp.processEvents()
         assert paused.state == TaskState.PAUSED

@@ -23,6 +23,7 @@ import minint.control.controller as controller_module
 import minint.ui.main_window as main_module
 from minint.control.controller import MediaController
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
+from tests.support import call_view
 
 
 class _StubAnalyzer(QObject):
@@ -88,7 +89,7 @@ class _TimeoutFake:
         self._state.analyzing = False
 
     def _clear_pick_key_handler(self):
-        main_module.MainWindow._clear_pick_key_handler(self)
+        call_view(self, '_clear_pick_key_handler')
 
     def update_ui_state(self):
         self.ui_updates += 1
@@ -305,13 +306,13 @@ class _ArmFake:
         return main_module.MainWindow._is_stale_analyze_signal(self)
 
     def _start_pick_flow(self, url):
-        return main_module.MainWindow._start_pick_flow(self, url)
+        return call_view(self, '_start_pick_flow', url)
 
     def _close_pick(self):
-        return main_module.MainWindow._close_pick(self)
+        return call_view(self, '_close_pick')
 
     def _clear_pick_key_handler(self):
-        return main_module.MainWindow._clear_pick_key_handler(self)
+        return call_view(self, '_clear_pick_key_handler')
 
     def _run_pending_retry(self):
         return main_module.MainWindow._run_pending_retry(self)
@@ -336,7 +337,7 @@ def test_spawn_sites_arm_analysis_watchdog():
     assert len(fake.spawns) == 1
 
     fake = _ArmFake()
-    fake._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(fake, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert fake.resets == [1]
     assert fake._analysis_watchdog_active is True
 
@@ -486,7 +487,7 @@ class _EndFake:
             return
         if getattr(self, "_pick_pending", False):
             self._pick_pending = False
-            self._show_pick_menu(data)
+            call_view(self, '_show_pick_menu', data)
             self.update_ui_state()
             return
         self.stop_analysis_anim()

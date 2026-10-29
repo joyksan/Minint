@@ -2,6 +2,7 @@
 
 `control/`은 Qt/UI를 import하지 않는다. 이 모듈은 창이 제공해야 하는
 메서드와 상태를 Protocol로 고정해, 코디네이터가 `Any`에 기대지 않게 한다.
+픽·엔트리 표면은 P2-7에서 `_pick_ctrl`로 이동했다 — 포트도 그 경계를 따른다.
 """
 from __future__ import annotations
 
@@ -25,56 +26,46 @@ class LogView(Protocol):
 
 @runtime_checkable
 class CardView(Protocol):
-    """태스크 카드·엔트리 표면."""
+    """태스크 카드 표면 — 픽·엔트리는 `_pick_ctrl`이 소유한다."""
 
     task_manager: Any
     task_logs: Any
-
-    def _open_entry(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _open_batch_entry(self, *args: Any, **kwargs: Any) -> Any: ...
+    _pick_ctrl: Any
 
 
 @runtime_checkable
 class InputView(Protocol):
-    """URL 입력·pick 표면."""
+    """URL 입력·pick 표면 — 실제 조작은 `_pick_ctrl`로 위임한다."""
 
     action_bar: Any
-
-    def _submit_pick(self) -> Any: ...
-
-    def _cancel_pick(self) -> Any: ...
-
-    def _open_pick(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _close_pick(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _split_batch_lines(self, raw: str) -> Any: ...
+    _pick_ctrl: Any
 
 
 class CoordinatorHost(LogView, CardView, InputView, Protocol):
-    """코디네이터가 실제로 쓰는 창 표면 — 3 포트 + 상태/서비스.
-
-    비공개 멤버는 P2-7에서 코디네이터로 이동할 때까지의 임시 표면이다.
-    """
+    """코디네이터가 실제로 쓰는 창 표면 — 3 포트 + 상태/서비스."""
 
     state: AppState
     cfg: Any
     ctrl: Any
     console: Any
     update_worker: Any
+    analyze_coord: Any
+    download_coord: Any
     _pot_manager: Any
     _pick_ctrl: Any
     _startup_coord: Any
+    _dependency_orchestrator: Any
     base_anim_url: str
     extracted_data: dict
     _analysis_failed: bool
     _analysis_seq: int
     _analysis_started_at: float
     _analysis_tick_nm: Any
+    _deps_failed: list
     _dl_epoch: int
     _dl_epoch_used: bool
     _entry_batch_id: str
+    _extracted_seq: int
     _last_dl_aborted: bool
     _last_dl_failed: Any
     _last_dl_key: Any
@@ -83,24 +74,16 @@ class CoordinatorHost(LogView, CardView, InputView, Protocol):
     _last_guidance_key: Any
     _live_session_stats: dict
     _pending_download: tuple
-    _pick_active: bool
     _pick_pending: bool
     _pick_targets: Any
+    _pot_prewarm_started: bool
     _retry_ticker: Any
-    _spec_component_id: str
+    _stale_updates: Any
     _update_recheck_started: bool
 
     def _arm_analysis_watchdog(self, *args: Any, **kwargs: Any) -> Any: ...
 
-    def _attach_live_info(self, *args: Any, **kwargs: Any) -> Any: ...
-
     def _clear_analysis_status_later(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _clear_pick_key_handler(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _confirmed_entry_targets(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _confirmed_playlist_context(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _disarm_analysis_watchdog(self, *args: Any, **kwargs: Any) -> Any: ...
 
@@ -114,21 +97,21 @@ class CoordinatorHost(LogView, CardView, InputView, Protocol):
 
     def _on_batch_action(self, *args: Any, **kwargs: Any) -> Any: ...
 
+    def _on_deps_failed(self, *args: Any, **kwargs: Any) -> Any: ...
+
     def _on_retry_tick(self, *args: Any, **kwargs: Any) -> Any: ...
+
+    def _on_update_check_done(self, *args: Any, **kwargs: Any) -> Any: ...
+
+    def _on_upgrade_done(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _platform_of_url(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _preflight_deps_check(self, *args: Any, **kwargs: Any) -> Any: ...
 
-    def _remove_owned_spec_line(self, *args: Any, **kwargs: Any) -> Any: ...
+    def _retire_qthread(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def _run_pending_retry(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _start_download(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _start_ids_for(self, *args: Any, **kwargs: Any) -> Any: ...
-
-    def _wrap_confirmed_targets(self, *args: Any, **kwargs: Any) -> Any: ...
 
     def abort_download(self, *args: Any, **kwargs: Any) -> Any: ...
 

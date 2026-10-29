@@ -295,7 +295,7 @@ def _act_start(win, task, task_id) -> None:
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start:306"):
         win.action_bar.url_input.setText(task.url)
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start:310"):
-        win.toggle_download()
+        win.download_coord.toggle_download()
 
 
 def _act_start_retry(win, task, task_id) -> None:
@@ -318,7 +318,7 @@ def _act_start_retry(win, task, task_id) -> None:
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start_retry:335"):
         win.action_bar.url_input.setText(task.url)
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_start_retry:339"):
-        win.toggle_download()
+        win.download_coord.toggle_download()
 
 
 def _act_pause(win, task, task_id) -> None:
@@ -334,9 +334,9 @@ def _recall_card(win, task, task_id) -> None:
             remove_task_card,
         )
 
-        win._close_pick_if_anchored(card_line_id(task_id, 4))
+        win._pick_ctrl._close_pick_if_anchored(card_line_id(task_id, 4))
         remove_task_card(win.console, task)
-        win._remove_owned_spec_line("task", task_id)
+        win._pick_ctrl._remove_owned_spec_line("task", task_id)
         # [Per-task Log] 카드와 함께 로그도 사라진다 (메모리 수명 동일).
         win.forget_card_log(task_id)
 
@@ -445,11 +445,10 @@ def _act_options(win, task, task_id) -> None:
         from minint.control.state import AppPhase
 
         if win.get_current_app_state() == AppPhase.PICKING:
-            win._cancel_pick()
+            win._pick_ctrl._cancel_pick()
             return
-    if hasattr(win, "_start_pick_flow"):
-        with guard(Boundary.UI_SLOT, "card_action_coordinator._act_options:492"):
-            win._start_pick_flow(task.url)
+    with guard(Boundary.UI_SLOT, "card_action_coordinator._act_options:492"):
+        win._pick_ctrl._start_pick_flow(task.url)
 
 
 def _act_save(win, task, task_id) -> None:
@@ -457,7 +456,7 @@ def _act_save(win, task, task_id) -> None:
         return
     # [sav] 저장 확정 — 이 카드 표가 열려 있을 때만 동작한다.
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_save:502"):
-        if win._task_pick_open(task_id):
+        if win._pick_ctrl._task_pick_open(task_id):
             ctrl = getattr(win, "_format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
@@ -570,7 +569,7 @@ def _bact_start(win, tm, batch, batch_id) -> None:
         if any((counts or {}).values()):
             return
         with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_start:621"):
-            win.toggle_download()
+            win.download_coord.toggle_download()
         return
     with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_start:626"):
         tasks = win.enqueue_urls_to_task_manager(vids)
@@ -586,7 +585,7 @@ def _bact_start(win, tm, batch, batch_id) -> None:
             for _t in tasks or []:
                 if not _t.title and _t.url in _tmap and _tmap[_t.url]:
                     _t.title = _tmap[_t.url]
-        win._start_download(
+        win.download_coord._start_download(
             vids, getattr(batch, "v_id", None) or "auto",
             getattr(batch, "a_id", None) or "auto",
         )
@@ -613,14 +612,14 @@ def _bact_abort(win, tm, batch, batch_id) -> None:
     if not active:
         # [T-3] enrich 중 파기면 드라이버 먼저 멈춘다.
         with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:674"):
-            win._stop_txt_enrich(batch_id)
+            win._enrich_ctrl._stop_txt_enrich(batch_id)
         with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:678"):
             from minint.ui.task_card_console import (
                 batch_line_id,
                 remove_batch_card,
             )
 
-            win._close_pick_if_anchored(batch_line_id(batch_id, 4))
+            win._pick_ctrl._close_pick_if_anchored(batch_line_id(batch_id, 4))
             remove_batch_card(win.console, batch)
             win.forget_card_log(f"batch:{batch_id}")
         with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_abort:689"):
@@ -647,7 +646,7 @@ def _bact_select(win, tm, batch, batch_id) -> None:
     with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_select:718"):
         _bent = list(getattr(batch, "entries", None) or [])
         if _bent:
-            win._open_entry({
+            win._pick_ctrl._open_entry({
                 "entries": _bent,
                 "expanded": dict(getattr(batch, "expanded", None) or {}),
             })
@@ -655,13 +654,13 @@ def _bact_select(win, tm, batch, batch_id) -> None:
     with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_select:728"):
         urls = [t.url for t in tm.batch_members(batch_id) if t.url]
         if urls:
-            win._open_batch_entry(list(urls))
+            win._pick_ctrl._open_batch_entry(list(urls))
 
 
 def _bact_save(win, tm, batch, batch_id) -> None:
     # [sav] 저장 확정 — 이 배치 표가 열려 있을 때만 동작한다.
     with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_save:738"):
-        if win._batch_pick_open(batch_id):
+        if win._pick_ctrl._batch_pick_open(batch_id):
             ctrl = getattr(win, "_format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()

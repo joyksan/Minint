@@ -22,6 +22,7 @@ from minint.core.task_model import DownloadTask, TaskState
 from minint.media.variant import variants_from_lists
 from minint.pipeline.progress_emitter_service import dl_slot_for_epoch
 from minint.ui.main_window import MainWindow
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -155,7 +156,7 @@ class TestRetryStaysOnCard:
         t.title = "retry title"
         win.task_manager.add_task(t, auto_start=False)
         win.extracted_data = {"info": {}}
-        monkeypatch.setattr(win, "_attach_live_info", lambda targets: targets)
+        monkeypatch.setattr(win.download_coord, "_attach_live_info", lambda targets: targets)
         spawned: list = []
         monkeypatch.setattr(
             win.ctrl, "spawn_worker", lambda *a, **k: spawned.append((a, k))
@@ -163,7 +164,7 @@ class TestRetryStaysOnCard:
         _settle(qapp)
         before = len(_epoch_freeze_entries(win))
 
-        win.download_coord._start_download([url], "auto", "auto")
+        call_view(win.download_coord, '_start_download', [url], 'auto', 'auto')
         _settle(qapp)
 
         assert t.state == TaskState.DOWNLOADING
@@ -185,17 +186,13 @@ class TestPickMenuClearsStatus:
         _settle(qapp)
         assert "analyzing formats" in "\n".join(win.console.text_lines())
         try:
-            win._show_pick_menu(
-                {
-                    "variants": variants_from_lists([{"format_id": "401", "height": 1080, "fps": 60}], [{"format_id": "251", "acodec": "opus"}]),
-                }
-            )
+            call_view(win, '_show_pick_menu', {'variants': variants_from_lists([{'format_id': '401', 'height': 1080, 'fps': 60}], [{'format_id': '251', 'acodec': 'opus'}])})
             _settle(qapp)
             text = "\n".join(win.console.text_lines())
             assert "analyzing formats" not in text
             assert "PICK FORMATS" in text
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 
 class TestBatchPlayOpensFolder:

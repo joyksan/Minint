@@ -298,7 +298,7 @@ class DownloadStarter:
         if not self._validate_start_targets(targets):
             return
 
-        targets = win._attach_live_info(targets)
+        targets = win.download_coord._attach_live_info(targets)
         try:
             _key = tuple(getattr(t, "url", t) for t in targets)
         except Exception:  # noqa: BLE001 — 키 실패 시 재사용(안전측)

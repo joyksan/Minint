@@ -6,6 +6,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.ui.main_window import MainWindow
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -154,7 +155,7 @@ class TestZombieTick:
             qapp.processEvents()
             assert "9/9" not in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_tick_while_analyzing_applies(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -171,7 +172,7 @@ class TestZombieTick:
             qapp.processEvents()
             assert "3/9" in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
 class TestPickStatusCleanup:
     def _pick_status(self, win):
@@ -222,7 +223,7 @@ class TestPickStatusCleanup:
         finally:
             win.ctrl._set_analyzing(False)
             win._clear_analysis_progress_slot()
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_error_clears_pick_status(self, win, qapp) -> None:
         from PySide6.QtTest import QTest
@@ -246,7 +247,7 @@ class TestPickStatusCleanup:
             qapp.processEvents()
             assert "analyzing formats" not in "\n".join(win.console.text_lines())
         finally:
-            win._close_pick()
+            call_view(win, '_close_pick')
 
     def test_rerun_clears_superseded_status(self, win, qapp, monkeypatch) -> None:
         from PySide6.QtTest import QTest
@@ -276,4 +277,4 @@ class TestPickStatusCleanup:
         finally:
             win.ctrl._set_analyzing(False)
             win._clear_analysis_progress_slot()
-            win._close_pick()
+            call_view(win, '_close_pick')

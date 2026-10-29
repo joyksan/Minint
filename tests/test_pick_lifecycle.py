@@ -8,6 +8,7 @@
 """
 from minint.media.variant import variants_from_lists
 from minint.ui.pick_controller import PickController
+from tests.support import call_view
 
 
 def _with_ctrl(fake):
@@ -32,7 +33,7 @@ def _window(qapp):
 
 
 def _open(win):
-    win._start_pick_flow("https://youtu.be/abcDEFghijk")
+    call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
     assert getattr(win, "_format_picker_controller", None) is not None
 
 
@@ -58,7 +59,7 @@ def test_reentrant_open_replaces_single_table(qapp):
     removed = []
     orig_remove = first.remove_from_console
     first.remove_from_console = lambda: (removed.append(True), orig_remove())
-    win._open_pick(win.extracted_data)
+    call_view(win, '_open_pick', win.extracted_data)
     assert removed == [True], "옛 표가 콘솔에 잔류했다"
     assert win._format_picker_controller is not first
     assert win.get_current_app_state() == "PICKING"
@@ -79,8 +80,8 @@ def test_close_is_idempotent(qapp):
     """닫기는 몇 번 불러도 안전하다."""
     win = _window(qapp)
     _open(win)
-    win._close_pick()
-    win._close_pick()
+    call_view(win, '_close_pick')
+    call_view(win, '_close_pick')
     assert getattr(win, "_format_picker_controller", None) is None
     assert win.get_current_app_state() == "IDLE"
 
@@ -90,7 +91,6 @@ def test_confirm_stores_pick_without_downloading():
     from types import SimpleNamespace
     from unittest.mock import Mock
 
-    import minint.ui.main_window as main_module
 
     fake = SimpleNamespace(
         _pick_targets=["https://chzzk.naver.com/video/1"],
@@ -102,7 +102,7 @@ def test_confirm_stores_pick_without_downloading():
     )
     _with_ctrl(fake)
     fake._pick_ctrl._close_pick = Mock()
-    main_module.MainWindow._on_format_confirmed(fake, "PD_720P", "auto")
+    call_view(fake, '_on_format_confirmed', 'PD_720P', 'auto')
     fake._pick_ctrl._close_pick.assert_called_once()
     fake._start_download.assert_not_called()
     assert fake._picked_format == {
@@ -113,15 +113,11 @@ def test_start_ids_prefers_stored_pick_for_same_url():
     """같은 URL이면 저장 선택, 바뀌면 auto."""
     from types import SimpleNamespace
 
-    import minint.ui.main_window as main_module
 
     fake = SimpleNamespace(_picked_format={
         "url": "https://chzzk.naver.com/video/1",
         "v": "PD_720P", "a": "auto"})
     _with_ctrl(fake)
-    assert main_module.MainWindow._start_ids_for(
-        fake, ["https://chzzk.naver.com/video/1"]) == ("PD_720P", "auto")
-    assert main_module.MainWindow._start_ids_for(
-        fake, ["https://youtu.be/other"]) == ("auto", "auto")
-    assert main_module.MainWindow._start_ids_for(
-        _with_ctrl(SimpleNamespace()), ["https://youtu.be/x"]) == ("auto", "auto")
+    assert call_view(fake, '_start_ids_for', ['https://chzzk.naver.com/video/1']) == ("PD_720P", "auto")
+    assert call_view(fake, '_start_ids_for', ['https://youtu.be/other']) == ("auto", "auto")
+    assert call_view(_with_ctrl(SimpleNamespace()), '_start_ids_for', ['https://youtu.be/x']) == ("auto", "auto")

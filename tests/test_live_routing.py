@@ -8,6 +8,8 @@ yt-dlp 직접 다운로드로 가 펄스 틱도 kill 대상도 없었다
 """
 from unittest.mock import patch
 
+from tests.support import call_view
+
 URL = "https://www.youtube.com/watch?v=LeqgELm-EYc"
 
 
@@ -42,7 +44,7 @@ def test_single_live_attaches_info(qapp):
         got = []
         with patch.object(win.ctrl, "spawn_worker",
                            lambda *a, **k: got.append((a, k))):
-            win._start_download([URL], "auto", "auto")
+            call_view(win, '_start_download', [URL], 'auto', 'auto')
         assert len(got) == 1
         targets = got[0][0][0]
         assert len(targets) == 1
@@ -72,7 +74,7 @@ def test_chzzk_live_attaches_info(qapp):
     try:
         got = []
         with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: got.append((a, k))):
-            win._start_download([chzzk_url], "auto", "auto")
+            call_view(win, '_start_download', [chzzk_url], 'auto', 'auto')
         assert len(got) == 1
         targets = got[0][0][0]
         assert len(targets) == 1
@@ -92,7 +94,7 @@ def test_vod_passthrough(qapp):
         got = []
         with patch.object(win.ctrl, "spawn_worker",
                            lambda *a, **k: got.append((a, k))):
-            win._start_download([URL], "auto", "auto")
+            call_view(win, '_start_download', [URL], 'auto', 'auto')
         targets = got[0][0][0]
         assert targets == [URL]
     finally:
@@ -112,7 +114,7 @@ def test_stale_info_passthrough(qapp):
         got = []
         with patch.object(win.ctrl, "spawn_worker",
                            lambda *a, **k: got.append((a, k))):
-            win._start_download([URL], "auto", "auto")
+            call_view(win, '_start_download', [URL], 'auto', 'auto')
         targets = got[0][0][0]
         assert targets == [URL]
     finally:
@@ -132,7 +134,7 @@ def test_seed_has_no_brand(qapp):
                          lambda tag, ev, **k: seen.append((ev, k))),
             patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None),
         ):
-            win._start_download([URL], "auto", "auto")
+            call_view(win, '_start_download', [URL], 'auto', 'auto')
         seeds = [(ev, k) for ev, k in seen
                  if k.get("component_id") == "dl_progress"
                  and k.get("is_progress")]

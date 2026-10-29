@@ -49,10 +49,10 @@ def test_start_drops_flagged_members(qapp, monkeypatch):
         started = []
         toggled = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
-            lambda self, t, v, a: started.append(list(t)))
+            win.download_coord, "_start_download",
+            lambda t, v, a: started.append(list(t)))
         monkeypatch.setattr(
-            MainWindow, "toggle_download", lambda self: toggled.append(1))
+            win.download_coord, "toggle_download", lambda: toggled.append(1))
         win._on_batch_action("start", batch.batch_id)
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
@@ -78,10 +78,10 @@ def test_start_all_excluded_never_toggles(qapp, monkeypatch):
         started = []
         toggled = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
-            lambda self, t, v, a: started.append(list(t)))
+            win.download_coord, "_start_download",
+            lambda t, v, a: started.append(list(t)))
         monkeypatch.setattr(
-            MainWindow, "toggle_download", lambda self: toggled.append(1))
+            win.download_coord, "toggle_download", lambda: toggled.append(1))
         win._on_batch_action("start", batch.batch_id)
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
@@ -100,8 +100,8 @@ def test_start_unflagged_batch_unchanged(qapp, monkeypatch):
         ])
         started = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
-            lambda self, t, v, a: started.append(list(t)))
+            win.download_coord, "_start_download",
+            lambda t, v, a: started.append(list(t)))
         win._on_batch_action("start", batch.batch_id)
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
@@ -112,7 +112,6 @@ def test_start_unflagged_batch_unchanged(qapp, monkeypatch):
 
 
 def test_start_drops_ended(qapp, monkeypatch):
-    from minint.ui.main_window import MainWindow
 
     win = _win(qapp)
     try:
@@ -123,8 +122,8 @@ def test_start_drops_ended(qapp, monkeypatch):
         ])
         started = []
         monkeypatch.setattr(
-            MainWindow, "_start_download",
-            lambda self, t, v, a: started.append(list(t)))
+            win.download_coord, "_start_download",
+            lambda t, v, a: started.append(list(t)))
         win._on_batch_action("start", batch.batch_id)
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()

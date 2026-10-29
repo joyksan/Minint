@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from minint.core.task_model import TaskState
 from minint.media.variant import variants_from_lists
 from minint.ui.main_window import MainWindow
+from tests.support import call_view
 
 
 @pytest.fixture
@@ -191,7 +192,7 @@ class TestActionBarToTaskManagerWiring:
             spawned["cfg"] = args[1] if len(args) > 1 else kwargs.get("worker_cfg")
 
         with patch.object(win.ctrl, "spawn_worker", _capture):
-            win.download_coord._start_download([target_url], "auto", "auto")
+            call_view(win.download_coord, '_start_download', [target_url], 'auto', 'auto')
             qapp.processEvents()
         assert spawned["cfg"]["task_id"] == task.task_id
         assert task.state == TaskState.DOWNLOADING
@@ -265,7 +266,7 @@ class TestCardActionDispatch:
         assert "1080p60" in "\n".join(win.console.text_lines())
 
         win.action_bar.url_input.setText(url)
-        win._on_format_confirmed("399", "251")
+        call_view(win, '_on_format_confirmed', '399', '251')
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("399", "251")
@@ -288,7 +289,7 @@ class TestCardActionDispatch:
         qapp.processEvents()
 
         win.action_bar.url_input.setText(url)
-        win._on_format_confirmed("303+249-drc", "249-drc")
+        call_view(win, '_on_format_confirmed', '303+249-drc', '249-drc')
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
@@ -324,7 +325,7 @@ class TestCardActionDispatch:
             selected_audio_id="249-drc",
             _data_seq=7,
         )
-        win._refresh_pick_spec()
+        call_view(win, '_refresh_pick_spec')
         qapp.processEvents()
 
         assert (t.selected_v_id, t.selected_a_id) == ("303", "249-drc")
@@ -465,7 +466,7 @@ class TestEntryConfirmFanout:
             {"url": "https://youtu.be/fanout_1", "title": "첫째", "kind": "video"},
             {"title": "둘째", "kind": "video", "url": "https://youtu.be/fanout_2"},
         ]
-        win._on_entry_confirmed(entries)
+        call_view(win, '_on_entry_confirmed', entries)
         qapp.processEvents()
 
         by_url = {t.url: t for t in win.task_manager.list_tasks()}
@@ -496,9 +497,7 @@ class TestBatchStartAndFinish:
             spawned["cfg"] = args[1] if len(args) > 1 else kwargs.get("worker_cfg")
 
         with patch.object(win.ctrl, "spawn_worker", _capture):
-            win.download_coord._start_download(
-                [t.url for t in tasks], "auto", "auto"
-            )
+            call_view(win.download_coord, '_start_download', [t.url for t in tasks], 'auto', 'auto')
             qapp.processEvents()
 
         cfg = spawned["cfg"]
@@ -529,9 +528,7 @@ class TestBatchStartAndFinish:
 
         tasks = self._two_tasks(win, qapp)
         with patch.object(win.ctrl, "spawn_worker", lambda *a, **k: None):
-            win.download_coord._start_download(
-                [t.url for t in tasks], "auto", "auto"
-            )
+            call_view(win.download_coord, '_start_download', [t.url for t in tasks], 'auto', 'auto')
             qapp.processEvents()
         by_url = {t.url: t for t in tasks}
         monkeypatch.setattr(
@@ -613,8 +610,8 @@ class TestBatchActionDispatch:
     def test_retry_multi_restarts_all(self, win, qapp) -> None:
         batch, _members = self._failed_batch(win, qapp)
         with (
-            patch.object(win, "_start_download") as m_start,
-            patch.object(win, "_open_batch_entry") as m_entry,
+            patch.object(win.download_coord, "_start_download") as m_start,
+            patch.object(win._pick_ctrl, "_open_batch_entry") as m_entry,
         ):
             win._on_batch_action("retry", batch.batch_id)
             qapp.processEvents()
@@ -634,9 +631,9 @@ class TestBatchActionDispatch:
         win.task_manager.add_task(t, auto_start=False)
         bid = win.task_manager.create_batch([t.task_id], title="단건")
         with (
-            patch.object(win, "toggle_download") as m_toggle,
-            patch.object(win, "_open_batch_entry") as m_entry,
-            patch.object(win, "_start_download") as m_start,
+            patch.object(win.download_coord, "toggle_download") as m_toggle,
+            patch.object(win._pick_ctrl, "_open_batch_entry") as m_entry,
+            patch.object(win.download_coord, "_start_download") as m_start,
         ):
             win._on_batch_action("retry", bid)
             qapp.processEvents()
@@ -653,7 +650,7 @@ class TestBatchActionDispatch:
         )
         win.task_manager.add_task(t, auto_start=False)
         bid = win.task_manager.create_batch([t.task_id], title="완료묶음")
-        with patch.object(win, "_start_download") as m_start:
+        with patch.object(win.download_coord, "_start_download") as m_start:
             win._on_batch_action("retry", bid)
             qapp.processEvents()
         # 완주 후 재시작 = 전체 재기동 (수신済み는 시작부 프리필터가 스킵).
@@ -662,7 +659,7 @@ class TestBatchActionDispatch:
 
     def test_sel_opens_batch_entry(self, win, qapp) -> None:
         batch, _members = self._failed_batch(win, qapp)
-        with patch.object(win, "_open_batch_entry") as m:
+        with patch.object(win._pick_ctrl, "_open_batch_entry") as m:
             win._on_batch_action("select", batch.batch_id)
             qapp.processEvents()
         assert m.call_count == 1
@@ -705,7 +702,7 @@ class TestSingleRerouteAndFmtToggle:
             url="https://youtu.be/reroute_1", task_id="rr1", state=TaskState.READY
         )
         win.task_manager.add_task(t, auto_start=False)
-        with patch.object(win, "toggle_download") as m:
+        with patch.object(win.download_coord, "toggle_download") as m:
             win._on_card_action_requested("start", "rr1")
             qapp.processEvents()
         assert win.action_bar.url_input.text() == "https://youtu.be/reroute_1"
@@ -736,8 +733,8 @@ class TestSingleRerouteAndFmtToggle:
         win.ctrl._set_picking(True)
         try:
             with (
-                patch.object(win, "_cancel_pick") as m_cancel,
-                patch.object(win, "_start_pick_flow") as m_open,
+                patch.object(win._pick_ctrl, "_cancel_pick") as m_cancel,
+                patch.object(win._pick_ctrl, "_start_pick_flow") as m_open,
             ):
                 win._on_card_action_requested("options", "rr3")
                 qapp.processEvents()
@@ -754,8 +751,8 @@ class TestSingleRerouteAndFmtToggle:
         )
         win.task_manager.add_task(t, auto_start=False)
         with (
-            patch.object(win, "_cancel_pick") as m_cancel,
-            patch.object(win, "_start_pick_flow") as m_open,
+            patch.object(win._pick_ctrl, "_cancel_pick") as m_cancel,
+            patch.object(win._pick_ctrl, "_start_pick_flow") as m_open,
         ):
             win._on_card_action_requested("options", "rr4")
             qapp.processEvents()
@@ -823,7 +820,7 @@ class TestAnalyzeErrorCard:
         qapp.processEvents()
 
         win.action_bar.url_input.setText("https://youtu.be/playlist_src")
-        win._on_format_confirmed("399", "251")
+        call_view(win, '_on_format_confirmed', '399', '251')
         qapp.processEvents()
 
         assert all(

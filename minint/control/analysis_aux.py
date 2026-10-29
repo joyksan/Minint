@@ -314,7 +314,7 @@ class AnalysisAuxMixin:
         win._pick_pending = False
         win._pick_targets = []
         win.ctrl._set_picking(False)
-        win._clear_pick_key_handler()
+        win._pick_ctrl._clear_pick_key_handler()
         with guard(Boundary.UI_SLOT, "analysis_aux.on_analysis_timeout:331"):
             _clear = getattr(win, "_clear_analysis_progress_slot", None)
             if callable(_clear):
