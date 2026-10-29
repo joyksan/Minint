@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ##### downloader.py - 다운로드 백그라운드 스레드
 """배치 다운로드 실행 워커 (DownloadWorker).
 
@@ -38,7 +41,7 @@ def _report_batch_result(ctx, done, total, success, fail) -> None:
     """
     if total <= 1:
         return
-    try:
+    with guard(Boundary.NETWORK, "downloader._report_batch_result:41"):
         url = getattr(ctx, "current_url", "") or ""
         path = (getattr(ctx, "_pp_last_file", None)
                 or getattr(ctx, "_last_finished_path", None))
@@ -56,8 +59,6 @@ def _report_batch_result(ctx, done, total, success, fail) -> None:
             component_id=_pe.batch_slot(ctx),
             is_progress=True,
         )
-    except Exception:  # noqa: BLE001, S110 — 슬롯 실패가 다운로드를 막지 않음
-        pass
 
 
 class DownloadWorker(QThread):
@@ -115,11 +116,9 @@ class DownloadWorker(QThread):
             # [C-3] SessionState 스냅샷 1회 흡수 — 하류 16곳이 `state[".."]`
             # 인덱싱이라 그대로 넘기면 TypeError. frozen 스냅샷은 신호로
             # 갱신될 수 없으니 live dict에 흡수하고 버린다.
-            try:
+            with guard(Boundary.NETWORK, "downloader.__init__:118"):
                 for _k in ("canceled", "skip", "paused"):
                     self._live_state[_k] = bool(getattr(state_dict, _k, False))
-            except Exception:  # noqa: BLE001, S110 — 흡수 실패 시 기본값
-                pass
             state_dict = None
         self._state_dict = state_dict
         # [Watchdog] 다운로드 진행용 워치독 — 게이트/분석 타임아웃 연장
@@ -147,24 +146,18 @@ class DownloadWorker(QThread):
 
     def _on_canceled(self, val: bool):
         self._canceled = val
-        try:
+        with guard(Boundary.NETWORK, "downloader._on_canceled:150"):
             self._live_state["canceled"] = bool(val)
-        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            pass
 
     def _on_skip(self, val: bool):
         self._skip = val
-        try:
+        with guard(Boundary.NETWORK, "downloader._on_skip:157"):
             self._live_state["skip"] = bool(val)
-        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            pass
 
     def _on_paused(self, val: bool):
         self._paused = val
-        try:
+        with guard(Boundary.NETWORK, "downloader._on_paused:164"):
             self._live_state["paused"] = bool(val)
-        except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-            pass
 
     def extract(self):
         """파이프라인 모듈에 넘길 DownloadContext를 생성한다 (D: 명시적 계약)."""
@@ -213,7 +206,7 @@ class DownloadWorker(QThread):
 
     def _report_error(self, message) -> None:
         # 로그 장애가 제어용 종료 통지를 막아서는 안 된다.
-        try:
+        with guard(Boundary.NETWORK, "downloader._report_error:216"):
             # [v3.8.1] 표준 에러 헬퍼로 변환 + [P1] 원문 분류 — TUI는
             # 코드+액션 요약만, 원문은 detail(F12)로. 분류 불능은
             # 폴백 코드 요약이 나간다 (RAW가 아니다 — detail이 산다).
@@ -234,8 +227,6 @@ class DownloadWorker(QThread):
             if raw:
                 ev.detail = raw
             raw_log.raw("dl", ev, to_tui=True)
-        except Exception:  # noqa: BLE001, S110 — 로그 장애가 종료 통지를 막지 않음
-            pass
 
     def _log_slot(self):
         """yt-dlp 원문의 귀속 슬롯 — ctx 이전(추출 단계)에는 ID로 직접 조립.
@@ -324,7 +315,7 @@ class DownloadWorker(QThread):
                 # 제목은 첫 틱이 채운다 (0.25s 내).
                 # [브랜드 1회] 작업 opener(분석카드·▪줄)가 브랜드를 맡고
                 # 후속줄은 블랭크 — 발행자가 선언한다 (렌더 추론 금지).
-                try:
+                with guard(Boundary.NETWORK, "downloader.run:327"):
                     from minint.pipeline.classifier_service import ContentKind
                     is_live_item = (
                         getattr(item, "kind", None) is ContentKind.LIVE
@@ -362,17 +353,13 @@ class DownloadWorker(QThread):
                         component_id=_pe.dl_slot(ctx),
                         is_progress=True,
                     )
-                except Exception:  # noqa: BLE001, S110 — 리셋 실패 무시
-                    pass
                 result = _td.download_target(ctx, item, failed_targets, skip_targets)
                 if result is True:
                     success_count += 1
                     # [멤버 생방송] 항목 성공 즉시 DONE — 카드 [n/N] 전진.
                     # 없으면 전량 종료까지 [1/N] 고착 (실측).
-                    try:
+                    with guard(Boundary.NETWORK, "downloader.run:372"):
                         _pe.emit_member_done(ctx, url)
-                    except Exception:  # noqa: BLE001, S110 — 발행 실패 무시
-                        pass
                 elif result == "skip":
                     # download_target 내부에서 skip 로그 출력 및 skip_targets 수집 완료
                     pass
@@ -395,11 +382,9 @@ class DownloadWorker(QThread):
                 _emit_error_log(ctx, self.current_url or "", str(ex), failed_targets)
                 self._report_error(str(ex))
         finally:
-            try:
+            with guard(Boundary.NETWORK, "downloader.run:398"):
                 if ctx is not None:
                     ctx.failed_urls = [u for u, *_ in failed_targets]
-            except Exception:  # noqa: BLE001, S110 — 적재 실패 무시
-                pass
             try:
                 if ctx is not None:
                     _fin.finalize(ctx, self.total_count, failed_targets, success_count, skip_targets=skip_targets, notify=False)

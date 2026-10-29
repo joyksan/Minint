@@ -4,8 +4,10 @@ TXT는 컨테이너가 없어 flat 첫응답이 없다 — 행마다 1응답씩 
 드라이버(=껍데기)가 새로 필요하다. 푸는 일은 전부 공유 `_enrich_entries`
 1회 호출에 위임한다 (병렬4·취소·재시도·live 표식 상속, 신규 풀 금지).
 """
+
 from PySide6.QtCore import QThread, Signal
 
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.site_detector import resolve_site
 
 TXT_PROGRESS_PREFIX = "txt-progress#"
@@ -46,10 +48,8 @@ class TxtEnrichWorker(QThread):
 
     def stop(self) -> None:
         """취소 — 최대 probe 1회 뒤에 끝난다."""
-        try:
+        with guard(Boundary.NETWORK, "txt_enrich.stop:49"):
             self._inner._canceled = True
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
 
     def _resolve_chzzk_lives(self) -> None:
         """치지직 live행 API 조회 — 제목 + 상태 (T-18).
@@ -77,12 +77,10 @@ class TxtEnrichWorker(QThread):
                 try:
                     info = analyze_chzzk_live_api(u)
                 except Exception as _ex:  # noqa: BLE001 — API 실패 시 코드 기록
-                    try:
+                    with guard(Boundary.NETWORK, "txt_enrich._resolve_chzzk_lives:80"):
                         from minint.workers.analyzer import _record_error_code
 
                         _record_error_code(e, _ex)
-                    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-                        pass
                     continue
                 if not isinstance(info, dict):
                     continue
@@ -100,14 +98,10 @@ class TxtEnrichWorker(QThread):
     def run(self) -> None:
         import time as _time
 
-        try:
+        with guard(Boundary.NETWORK, "txt_enrich.run:103"):
             self._inner._tick_t0 = _time.monotonic()
-        except Exception:  # noqa: BLE001, S110 — 시각 실패 시 n/m만
-            pass
-        try:
+        with guard(Boundary.NETWORK, "txt_enrich.run:107"):
             self._resolve_chzzk_lives()
-        except Exception:  # noqa: BLE001, S110 — 조회 실패 무시
-            pass
         try:
             rest = [e for e in (self._entries or [])
                     if isinstance(e, dict)
@@ -117,9 +111,7 @@ class TxtEnrichWorker(QThread):
                 verb="loading...") if rest else {}
         except Exception:  # noqa: BLE001 — enrich 실패는 빈손 인도
             out = {}
-        try:
+        with guard(Boundary.NETWORK, "txt_enrich.run:120"):
             self.finished_enrich.emit(
                 self._batch_id, list(self._entries), dict(out or {}),
                 self._gen)
-        except Exception:  # noqa: BLE001, S110 — 인도 실패 무시
-            pass

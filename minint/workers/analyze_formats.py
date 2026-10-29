@@ -4,6 +4,7 @@
 순수 함수가 한 파일에 섞였다. 여기 있는 것은 네트워크·스레드·Qt가 없는
 데이터 변환뿐이라 단위 테스트가 직접 본다.
 """
+
 from minint.core.client_opts import _dedupe_by_label
 from minint.core.media import (
     audio_quality_key,
@@ -12,6 +13,7 @@ from minint.core.media import (
     keep_original_audio_only,
 )
 from minint.foundation.diagnostics import error_log_handler as log_error
+from minint.foundation.errors import Boundary, guard
 
 # 피드 탭 제목 — 받을 수 없는 추출 결과 (FEED 게이트).
 _FEED_TAB_TITLES = frozenset({"recommended", "home"})
@@ -36,20 +38,16 @@ def _record_error_code(entry, ex) -> None:
 
     소비자는 코드만 읽는다 (§12-48). 성공 시 호출부가 지운다.
     """
-    try:
+    with guard(Boundary.NETWORK, "analyze_formats._record_error_code:39"):
         if isinstance(entry, dict):
             entry["error_code"] = log_error.classify(str(ex)).code.value
-    except Exception:  # noqa: BLE001, S110 — 기록 실패 무시
-        pass
 
 
 def _clear_error_code(entry) -> None:
     """치유 시 코드 제거 — stale 코드 오표시 방지."""
-    try:
+    with guard(Boundary.NETWORK, "analyze_formats._clear_error_code:48"):
         if isinstance(entry, dict):
             entry.pop("error_code", None)
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
 
 
 def _summarize_playlist_entries(entries, expanded=None) -> dict:

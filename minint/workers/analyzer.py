@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ### analyzer.py - URL 분석 백그라운드 스레드
 """yt-dlp URL 분석 전용 워커 (AnalyzeWorker).
 
@@ -72,23 +75,19 @@ class _ActivityBridge(YtLoggerBridge):
         self._emit_activity = emit_activity
 
     def _flush_carriage(self, msg, level):
-        try:
+        with guard(Boundary.NETWORK, "analyzer._flush_carriage:75"):
             self._emit_activity()
-        except Exception:  # noqa: BLE001, S110 — 하트비트 실패 무시
-            pass
         super()._flush_carriage(msg, level)
 
 
 def _entry_of(entries, url):
     """전개 url → 원 entries dict (코드 귀속용)."""
-    try:
+    with guard(Boundary.NETWORK, "analyzer._entry_of:84"):
         for _e in entries:
             if not isinstance(_e, dict):
                 continue
             if (_e.get("url") or _e.get("webpage_url")) == url:
                 return _e
-    except Exception:  # noqa: BLE001, S110 — 조회 실패 시 없음
-        pass
     return None
 
 
@@ -248,10 +247,8 @@ class AnalyzeWorker(QThread):
                 if not interceptor.intercept(error):
                     raise
             finally:
-                try:
+                with guard(Boundary.NETWORK, "analyzer._extract_with_repair:251"):
                     self.heal_finished.emit()
-                except Exception:  # noqa: BLE001, S110 — 종료 신호 실패 무시
-                    pass
             log_f12_net("[repair] retrying extraction after heal")
             return self._extract_youtube(url)
 
@@ -297,18 +294,16 @@ class AnalyzeWorker(QThread):
             dur = (info or {}).get("duration")
             if isinstance(dur, (int, float)):
                 entry["duration"] = dur
-            try:
+            with guard(Boundary.NETWORK, "analyzer._probe_one_duration:300"):
                 subs = (info or {}).get("subtitles") or {}
                 entry["has_subs"] = bool(subs)
                 entry["has_live_chat"] = "live_chat" in subs
-            except Exception:  # noqa: BLE001, S110 — 자막 기록 실패 무시
-                pass
             # [T-2 S1] live 표식 — 배치 실행 제외 판정용. 추가 요청 없음
             # (probe 응답 재사용). 판정은 resolve_live_state 단일 출처.
             # S2가 `live_state == "live"`만 제외한다. 미표식=제외 안 됨.
             # [게이트 표식] 접근 표식도 같이 기록 — MEMBERSHIP·ADULT 토큰용.
             # 원문 그대로 (분류는 표시층 몫). 활성 유지 (받을 길 있음).
-            try:
+            with guard(Boundary.NETWORK, "analyzer._probe_one_duration:311"):
                 from minint.pipeline.classifier_service import ItemClassifier
 
                 entry["live_state"] = ItemClassifier.resolve_live_state(info or {})
@@ -318,8 +313,6 @@ class AnalyzeWorker(QThread):
                 _al = (info or {}).get("age_limit")
                 if isinstance(_al, (int, float)) and _al > 0:
                     entry["age_limit"] = _al
-            except Exception:  # noqa: BLE001, S110 — 표식 실패 시 미표식
-                pass
             _clear_error_code(entry)
         except Exception as ex:  # 코드 기록 후 상위로 (재시도 수집)
             _record_error_code(entry, ex)
@@ -415,10 +408,8 @@ class AnalyzeWorker(QThread):
                 if canceled():
                     return
                 # 하트비트는 완료 여분과 무관 — 살아있음만 알린다.
-                try:
+                with guard(Boundary.NETWORK, "analyzer.report:418"):
                     self.activity.emit()
-                except Exception:  # noqa: BLE001, S110 — 시그널 실패 무시
-                    pass
                 # 틱은 해결된 것만 — 미해결은 카운터를 안 올린다.
                 # 전개 []는 답(0곡)이라 틱, probe 무응답은 activity만.
                 if not resolved:
@@ -469,10 +460,8 @@ class AnalyzeWorker(QThread):
                     if canceled():
                         ex.shutdown(wait=False, cancel_futures=True)
                         break
-                    try:
+                    with guard(Boundary.NETWORK, "analyzer._run_jobs:472"):
                         fut.result()
-                    except Exception:  # noqa: BLE001, S110 — 항목별 격리
-                        pass
 
         _run_jobs(jobs, total, verb)
         # [패스 확정줄] 미해결이 있으면 해결수/전체+실패수를 확정으로 찍는다 —
@@ -500,7 +489,7 @@ class AnalyzeWorker(QThread):
             # 죽은 행이 있어도 세션은 성공이다. 원인 분류는 안 한다 —
             # "2회 시도 실패"라는 사실만으로 충분하다.
             for _kind, _ref in _retry_jobs:
-                try:
+                with guard(Boundary.NETWORK, "analyzer._enrich_entries:503"):
                     if _kind == "probe" and isinstance(_ref, dict):
                         if ("duration" not in _ref
                                 and _ref.get("live_state") != "live"):
@@ -512,8 +501,6 @@ class AnalyzeWorker(QThread):
                             if (_e.get("url") or _e.get("webpage_url")) == _ref:
                                 _e["unreachable"] = True
                                 break
-                except Exception:  # noqa: BLE001, S110 — 표식 실패 무시
-                    pass
         return out
 
     @staticmethod
@@ -523,14 +510,12 @@ class AnalyzeWorker(QThread):
         socket_timeout·retries를 뚫는 대기(POT 대기 등)에 대비한 최후방벽.
         시간 초과 스레드는 daemon이라 프로세스 종료를 막지 않는다.
         """
-        try:
+        with guard(Boundary.NETWORK, "analyzer._probe_one:526"):
             opts = dict(opts or {})
             # [F12 누락 방지] logger 없이 in-process 추출하면 yt-dlp이
             # 터미널에 직접 찍는다. 호출마다 새 브리지 (버퍼 공유 금지).
             if not opts.get("logger"):
                 opts["logger"] = YtLoggerBridge()
-        except Exception:  # noqa: BLE001, S110 — 브리지 주입 실패 시 기존 동작
-            pass
         box: dict = {}
 
         def _run():

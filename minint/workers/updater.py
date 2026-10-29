@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ### updater.py - DEPS 체크/자동 업그레이드 워커
 """시작 시퀀스의 의존성 확인·수급을 담당하는 백그라운드 워커 (UpdateWorker).
 
@@ -239,7 +242,7 @@ class UpdateWorker(QThread):
         # 버스를 구독하므로 MainWindow 같은 중앙 라우터 없이 보고가 닿는다.
         # 기존 Qt Signal은 Phase 1 기간 병렬 유지 — Task 1.2에서 View 쪽을
         # 버스로 옮긴 뒤 제거한다.
-        try:
+        with guard(Boundary.NETWORK, "updater._do_check:242"):
             from minint.core import event_bus as _bus_mod
 
             # [F-05] Qt Signal과 같은 가드를 버스에도 건다 — 첫 실행은 장애가
@@ -253,8 +256,6 @@ class UpdateWorker(QThread):
             # [F-01] 보조 경로 — 주 경로는 check_done(stale)이다. 구독자가
             # 먼저 도착해도 코디네이터가 중복 기동을 막는다(_stale_updates).
             _bus_mod.emit(_bus_mod.StaleFound(stale=tuple(stale)))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 게이트를 막지 않음
-            pass
 
     def _provision_cb(self, msg, is_status=False, is_error=False,
                       component_id=None, is_progress=False):
@@ -358,10 +359,8 @@ class UpdateWorker(QThread):
         n_changed = sum(1 for result in ok if result.changed)
         self.upgrade_done.emit(ok_overall, summary, n_changed, len(failed))
         # [v4.0.0 Phase 1] 버스로도 알린다 — Coordinator가 직접 구독한다.
-        try:
+        with guard(Boundary.NETWORK, "updater._do_upgrade:361"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.UpgradeDone(ok=bool(ok_overall), summary=summary,
                                               changed=n_changed, failed=len(failed)))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            pass
