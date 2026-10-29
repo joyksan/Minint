@@ -23,6 +23,8 @@ import os
 import sqlite3
 import tempfile
 
+from minint.foundation.errors import Boundary, guard
+
 
 def _cookies_mod():
     """provisioned yt_dlp.cookies 모듈 — 없으면 None."""
@@ -155,12 +157,10 @@ def _secure_destination(dest: str) -> str:
 
 def cleanup_snapshot() -> None:
     """스냅샷 삭제 — 종료 시 + 기동 시 잔재용 (S-4). 실패 무시."""
-    try:
+    with guard(Boundary.NETWORK, "pinned_cookies.cleanup_snapshot:158"):
         _p = snapshot_path()
         if os.path.isfile(_p):
             os.remove(_p)
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
 
 
 def snapshot_pinned_cookies(browser: str, dest: str | None = None,

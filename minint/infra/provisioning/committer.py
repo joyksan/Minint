@@ -2,6 +2,7 @@
 
 Executor가 완료한 결과를 받아 manifest 업데이트, yt-dlp 패키지 오버레이 리로드, PATH 추가 수행.
 """
+
 import os
 import shutil
 import time
@@ -13,6 +14,7 @@ from minint.foundation.diagnostics.log_emitter_service import (
     emit_component,
     visibility_of,
 )
+from minint.foundation.errors import Boundary, guard
 from minint.infra.provisioning.manifest import (
     AcquisitionProvenance,
     ComponentRecord,
@@ -261,15 +263,13 @@ class Committer:
             # [F2] 플러그인 폴더도 같은 패턴으로 갱신한다 — config 단일 출처,
             # 실행 계층 호출 없음(위 오버레이와 같은 방식). 수급 직후 같은
             # 세션에서 분석해도 플러그인이 보인다. 존재할 때만 얹는다.
-            try:
+            with guard(Boundary.PERSISTENCE, "committer._refresh_overlay:264"):
                 plugins = Path(config.ytdlp_plugins_dir())
                 if plugins.is_dir():
                     pkey = str(plugins)
                     if pkey in sys.path:
                         sys.path.remove(pkey)
                     sys.path.insert(1, pkey)
-            except Exception:  # noqa: BLE001, S110 — 플러그인 경로 실패는 오버레이와 무관
-                pass
             importlib.invalidate_caches()
             # [F-04] path 갱신만으로는 이미 로드된 모듈이 옛 산출물을 계속
             # 실행한다 — 같은 세션에서 갱신 결과가 반영되도록 캐시를 비운다.

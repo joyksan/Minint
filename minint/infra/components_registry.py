@@ -1,3 +1,6 @@
+
+from minint.foundation.errors import Boundary, guard
+
 ### components.py - ffmpeg runtime manager
 """ffmpeg 자동 수급/관리 전용 모듈 — 앱 전용 격리 캐시 (v3.8.0).
 
@@ -53,11 +56,9 @@ def _http_get(url, timeout=READ_TIMEOUT):
     """HTTP GET 요청, ghcr.io는 토큰 인증 자동 처리."""
     headers = {"User-Agent": _UA}
     if "ghcr.io" in url:
-        try:
+        with guard(Boundary.PERSISTENCE, "components_registry._http_get:56"):
             token = _ghcr_token("repository:homebrew/core/ffmpeg:pull")
             headers["Authorization"] = f"Bearer {token}"
-        except Exception:  # noqa: BLE001, S110 — ghcr 토큰 실패는 무인증 요청으로 계속
-            pass
     req = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(req, timeout=timeout)
 
@@ -657,14 +658,12 @@ def _wire_ffmpeg_path(bin_dir):
     자식 프로세스가 격리 캐시의 수급본을 즉시 사용하게 한다. [격리] 연결되는
     경로는 항상 writable_base()/ffmpeg 하위뿐이다 — 시스템 설치물은 대상 아님.
     """
-    try:
+    with guard(Boundary.PERSISTENCE, "components_registry._wire_ffmpeg_path:660"):
         if os.path.isdir(bin_dir):
             path_env = os.environ.get("PATH", "")
             parts = path_env.split(os.pathsep) if path_env else []
             if bin_dir not in parts:
                 os.environ["PATH"] = os.pathsep.join([bin_dir] + parts)
-    except Exception:  # noqa: BLE001, S110 — PATH 보강 실패는 무시 (원래 PATH 유지)
-        pass
 
 def _verify_ffmpeg(ffmpeg_path, env_extra=None):
     """ffmpeg 실행 가능 여부 검증 (dyld 에러 원인 보존).

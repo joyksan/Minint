@@ -2,11 +2,13 @@
 
 앱 기동 시 또는 종료 시 호출하여 .part 파일, 아카이브, 락 파일 등을 정리한다.
 """
+
 import glob
 import os
 import shutil
 
 from minint.foundation import config
+from minint.foundation.errors import Boundary, guard
 
 
 def cleanup_provisioning_artifacts():
@@ -108,23 +110,19 @@ def cleanup_provisioning_artifacts():
 def cleanup_on_startup():
     """앱 기동 시 호출 — 이전 세션 잔재 정리."""
     cleanup_provisioning_artifacts()
-    try:
+    with guard(Boundary.PERSISTENCE, "cleaner.cleanup_on_startup:111"):
         from minint.infra.ytdlp.pinned_cookies import cleanup_snapshot
 
         cleanup_snapshot()  # [S-4] 비정상 종료 잔재 쿠키 회수
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
 
 
 def cleanup_on_shutdown():
     """앱 종료 시 호출 — 현재 세션 잔재 정리."""
     cleanup_provisioning_artifacts()
-    try:
+    with guard(Boundary.PERSISTENCE, "cleaner.cleanup_on_shutdown:122"):
         from minint.infra.ytdlp.pinned_cookies import cleanup_snapshot
 
         cleanup_snapshot()  # [S-4] 평문 쿠키 노출창 축소
-    except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-        pass
 
 
 def cleanup_download_tmps(download_dir, in_flight=None):
