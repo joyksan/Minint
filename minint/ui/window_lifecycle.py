@@ -19,6 +19,7 @@ from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 from minint.ui.dialogs import (
     DepsProvisioningDialog,
     ExitConfirmDialog,
@@ -63,12 +64,10 @@ class MainWindowLifecycleMixin:
         추적 밖 잔재는 bgutil 커맨드 판명으로만 정리한다 (낯선 포트
         점유자는 살려둔다 — 멀티 인스턴스 오폭 방지).
         """
-        try:
+        with guard(Boundary.UI_SLOT, "window_lifecycle._terminate_pot_server:66"):
             pm = getattr(self, "_pot_manager", None)
             if pm is not None and hasattr(pm, "cancel"):
                 pm.cancel()
-        except Exception:  # noqa: BLE001, S110 — 추적분 정리 실패 무시
-            pass
         try:
             from minint.foundation.diagnostics import raw_log_handler as raw_log
             from minint.infra.pot_server_service import reap_bgutil_orphans
@@ -94,15 +93,13 @@ class MainWindowLifecycleMixin:
                     to_tui=False,
                 )
             except Exception:  # noqa: BLE001 — 버스 사망 시 파일 직접 백업
-                try:
+                with guard(Boundary.UI_SLOT, "window_lifecycle._terminate_pot_server:97"):
                     from minint.foundation.diagnostics import log_history
 
                     log_history.log(
                         f"[pot-lifecycle] shutdown cleanup failed: {type(e).__name__}: {e}",
                         level="ERROR",
                     )
-                except Exception:  # noqa: BLE001, S110 — 로그 실패도 무시(종료 경로)
-                    pass
 
     def closeEvent(self, event):
         # 1. 최소화 상태 해제 및 Qt 표준 창 활성화
@@ -119,10 +116,8 @@ class MainWindowLifecycleMixin:
         #   "살아 있지만 재현 불가"인 좀비라 두면 안 된다.
         self._terminate_pot_server()
         # [T-3] TXT enrich 중단 — 대기 없이 플래그만 (스레드 스스로 종료).
-        try:
+        with guard(Boundary.UI_SLOT, "window_lifecycle.closeEvent:122"):
             self._enrich_ctrl._stop_all_txt_enrich()
-        except Exception:  # noqa: BLE001, S110 — 중단 실패 무시
-            pass
 
         is_running = getattr(self.ctrl, "running", False)
         # [TaskCard] 태스크 소유 다운로드도 감지 — ctrl만 보면 녹화가 비어 보인다.
@@ -185,16 +180,14 @@ class MainWindowLifecycleMixin:
             # [녹화 저장] 활성 태스크 중단 — 부분 녹화는 워커가 묶는다.
             # 잔류 ffmpeg 좀비 + 파일 핸들 방지. 3초 상한 대기.
             if _tm_active and hasattr(self, "task_manager"):
-                try:
+                with guard(Boundary.UI_SLOT, "window_lifecycle.closeEvent:188"):
                     import time as _time
 
                     from PySide6.QtWidgets import QApplication
 
                     for _t in _tm_active:
-                        try:
+                        with guard(Boundary.UI_SLOT, "window_lifecycle.closeEvent:194"):
                             self.task_manager.abort_task(_t.task_id)
-                        except Exception:  # noqa: BLE001, S110 — 개별 중단 실패 무시
-                            pass
                     _deadline = _time.monotonic() + 3.0
                     while _time.monotonic() < _deadline:
                         try:
@@ -206,8 +199,6 @@ class MainWindowLifecycleMixin:
                             break
                         QApplication.processEvents()
                         _time.sleep(0.05)
-                except Exception:  # noqa: BLE001, S110 — 종료 대기 실패 무시
-                    pass
 
             if hasattr(self, "settings_dlg") and self.settings_dlg:
                 self.settings_dlg.close()
@@ -230,10 +221,8 @@ class MainWindowLifecycleMixin:
 
             # [A-2] TXT enrich 종료 대기 — 취소 플래그는 closeEvent 진입 시
             # 이미 발송済み, 여기서 bounded wait로 회수한다.
-            try:
+            with guard(Boundary.UI_SLOT, "window_lifecycle.closeEvent:233"):
                 self._enrich_ctrl._wait_txt_stopping()
-            except Exception:  # noqa: BLE001, S110 — 대기 실패 무시
-                pass
 
             for name in ("update_worker",):
                 w = getattr(self, name, None)
@@ -266,7 +255,7 @@ class MainWindowLifecycleMixin:
             # [상태머신 ③] 종료 확정 — 다운로드 임시파일 일괄 삭제.
             # CLOSED batch 분은 손대지 않는다 (완성본·스킵본).
             # OPEN batch의 미완성분(_last_tmpfile)까지 지운다.
-            try:
+            with guard(Boundary.UI_SLOT, "window_lifecycle.closeEvent:269"):
                 _w = getattr(getattr(self, "ctrl", None), "worker_dl", None)
                 _ctx = getattr(_w, "_ctx", None) if _w is not None else None
                 _tmp = (getattr(_ctx, "_last_tmpfile", None)
@@ -275,8 +264,6 @@ class MainWindowLifecycleMixin:
                     _tmp = None
                 _cleanup.cleanup_download_tmps(
                     (self.cfg or {}).get("download_path") or "", _tmp)
-            except Exception:  # noqa: BLE001, S110 — 정리 실패가 종료를 막지 않음
-                pass
 
             # [v4.0.0 Zero Redundancy] 앱 정상 종료 마커 — 화면 지연(0ms) 없이 파일에 즉시 기록
             raw_log.raw(
@@ -319,7 +306,7 @@ class MainWindowLifecycleMixin:
         이후 모든 bus.emit이 소멸 객체에 시그널을 쏜다.
         순수 파이썬 해제만 하므로 소멸 중 호출해도 안전하다.
         """
-        try:
+        with guard(Boundary.UI_SLOT, "window_lifecycle._on_destroyed_unsubscribe:322"):
             from minint.core import event_bus as _bus_mod
 
             bus = _bus_mod.get_bus()
@@ -334,26 +321,20 @@ class MainWindowLifecycleMixin:
                 (_bus_mod.StaleFound, self._on_bus_stale_found),
                 (_bus_mod.StartupUnlocked, self._on_bus_startup_unlocked),
             ):
-                try:
+                with guard(Boundary.UI_SLOT, "window_lifecycle._on_destroyed_unsubscribe:337"):
                     bus.off(_et, _h)
-                except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                    pass
-            try:
+            with guard(Boundary.UI_SLOT, "window_lifecycle._on_destroyed_unsubscribe:341"):
                 coord = getattr(self, "_startup_coord", None)
                 if coord is not None and hasattr(coord, "unsubscribe_bus"):
                     coord.unsubscribe_bus()
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
-            try:
+            with guard(Boundary.UI_SLOT, "window_lifecycle._on_destroyed_unsubscribe:347"):
                 bridge = getattr(self, "_event_bridge", None)
                 if bridge is not None and bus._dispatcher == bridge.dispatch:
                     bus.set_dispatcher(None)
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
             # [raw_log 브릿지 해제] 죽은 브릿지의 emit이 디스패처 스레드에서
             # 호출되면 `Signal source has been deleted`가 터진다. 소멸 중
             # C++ 경합과 겹치면 fail-fast로 번질 수 있어 여기서 끊는다.
-            try:
+            with guard(Boundary.UI_SLOT, "window_lifecycle._on_destroyed_unsubscribe:356"):
                 from minint.foundation.diagnostics import raw_log_handler as _raw
 
                 _bridge = getattr(self, "_gui_bridge", None)
@@ -361,10 +342,6 @@ class MainWindowLifecycleMixin:
                     _raw.unsubscribe_concise(_bridge.tui_signal.emit)
                     _raw.unsubscribe_full(_bridge.full_signal.emit)
                     _raw.unsubscribe_task(_bridge.task_signal.emit)
-            except Exception:  # noqa: BLE001, S110 — 해제 실패 무시
-                pass
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
     def _retire_qthread(self, worker):
         if worker is None:

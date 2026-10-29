@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from minint.foundation.errors import Boundary, guard
+
 
 def _provision_hud(win: Any):
     """수급 HUD 소유자 — MainWindow가 만든 AnalyzeCoordinator 하나를 쓴다."""
@@ -27,7 +29,7 @@ class ConciseRenderService:
         # 시드하고(첫 진행 이벤트), 진행은 같은 줄을 덮는다. 꼬리에 쌓으면
         # 카드 아래로 밀려 진행이 아예 보이지 않는다.
         _cid = str(getattr(event, "component_id", None) or "")
-        try:
+        with guard(Boundary.UI_SLOT, "concise_render.render_concise:30"):
             if _cid.startswith("deps_") and bool(getattr(event, "is_progress", False)):
                 coord = _provision_hud(win)
                 if coord is not None:
@@ -37,12 +39,10 @@ class ConciseRenderService:
                             speed=str(getattr(event, "speed", "") or ""),
                             nm=str(getattr(event, "nm", "") or "")):
                         return None
-        except Exception:  # noqa: BLE001, S110 — HUD 흡수 실패 시 기존 경로
-            pass
 
         # [HUD-HEAL · T-C15] 수급 완료 스탬프도 같은 블록에 1줄 — 진행과 결과가
         # 화면에서 갈라지지 않는다. 스탬프 실패는 꼬리 폴백(정보 손실 없음).
-        try:
+        with guard(Boundary.UI_SLOT, "concise_render.render_concise:45"):
             if (_cid.startswith("deps_") and _cid != "deps_SUMMARY"
                     and not getattr(event, "is_progress", False)
                     and str(getattr(event, "status", "") or "") == "OK"):
@@ -50,8 +50,6 @@ class ConciseRenderService:
                 if coord is not None and coord.append_provision_stamp(
                         str(getattr(event, "msg", "") or ""), _cid):
                     return None
-        except Exception:  # noqa: BLE001, S110 — 스탬프 실패 시 기존 경로
-            pass
 
         # [TaskCard 단일 진실] 태스크 슬롯 귀속 이벤트는 상태로 흡수하고
         # TUI 인쇄를 건너뛴다 — 카드는 상태에서 다시 그린다. F12·파일
@@ -72,7 +70,7 @@ class ConciseRenderService:
             _sk_task = win.task_manager.absorb_skip(_sk_tid) \
                 if _sk_tid is not None else None
             if _sk_task is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "concise_render.render_concise:75"):
                     _sk_batch = win.task_manager.batch_of_task(_sk_tid)
                     if _sk_batch is not None:
                         refresh_batch_card(
@@ -80,16 +78,12 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_sk_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_sk_batch.batch_id),
                         )
-                        try:
+                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:83"):
                             win._pick_ctrl.refresh_entry_minibar(
                                 _sk_batch, win.task_manager.batch_members(_sk_batch.batch_id))
-                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
-                            pass
                     else:
                         refresh_task_card(win.console, _sk_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_sk_task.task_id))
-                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    pass
                 return None
         if (hasattr(win, "task_manager")
                 and not getattr(event, "is_progress", False)
@@ -109,7 +103,7 @@ class ConciseRenderService:
                 media_ref=str(getattr(event, "media_ref", None) or ""),
             ) if _dn_tid is not None else None
             if _dn_task is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "concise_render.render_concise:112"):
                     _dn_batch = win.task_manager.batch_of_task(_dn_tid)
                     if _dn_batch is not None:
                         refresh_batch_card(
@@ -117,16 +111,12 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_dn_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_dn_batch.batch_id),
                         )
-                        try:
+                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:120"):
                             win._pick_ctrl.refresh_entry_minibar(
                                 _dn_batch, win.task_manager.batch_members(_dn_batch.batch_id))
-                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
-                            pass
                     else:
                         refresh_task_card(win.console, _dn_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_dn_task.task_id))
-                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    pass
                 return None
         if (hasattr(win, "task_manager")
                 and not getattr(event, "is_progress", False)
@@ -151,7 +141,7 @@ class ConciseRenderService:
                 error_code=_fl_code,
             ) if _fl_tid is not None else None
             if _fl_task is not None:
-                try:
+                with guard(Boundary.UI_SLOT, "concise_render.render_concise:154"):
                     _fl_batch = win.task_manager.batch_of_task(_fl_tid)
                     if _fl_batch is not None:
                         refresh_batch_card(
@@ -159,16 +149,12 @@ class ConciseRenderService:
                             win.task_manager.batch_members(_fl_batch.batch_id),
                             pick_open=win._pick_ctrl._batch_pick_open(_fl_batch.batch_id),
                         )
-                        try:
+                        with guard(Boundary.UI_SLOT, "concise_render.render_concise:162"):
                             win._pick_ctrl.refresh_entry_minibar(
                                 _fl_batch, win.task_manager.batch_members(_fl_batch.batch_id))
-                        except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
-                            pass
                     else:
                         refresh_task_card(win.console, _fl_task,
                                         pick_open=win._pick_ctrl._task_pick_open(_fl_task.task_id))
-                except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                    pass
                 return None
         if hasattr(win, "task_manager") and getattr(event, "is_progress", False):
             from minint.ui.task_card_console import (
@@ -195,13 +181,11 @@ class ConciseRenderService:
                 # [(n/N) 보관] enrich 구조 필드만 읽는다 (문자열 파싱 금지).
                 # 폴링 경과초와 한 줄 공존 조립용. 좀비는 위에서 버려졌으므로
                 # 여기는 살아있는 분석의 틱만 온다.
-                try:
+                with guard(Boundary.UI_SLOT, "concise_render.render_concise:198"):
                     _pn = getattr(event, "progress_n", None)
                     _pm = getattr(event, "progress_m", None)
                     if isinstance(_pn, int) and isinstance(_pm, int):
                         win._analysis_tick_nm = (_pn, _pm)
-                except Exception:  # noqa: BLE001, S110 — 보관 실패 무시
-                    pass
             # [T-3 좀비 틱 차단] TXT enrich 틱은 드라이버 활성 배치 것만 받는다.
             _tcid = str(getattr(event, "component_id", None) or "")
             if _tcid.startswith("txt-progress#"):
@@ -228,7 +212,7 @@ class ConciseRenderService:
                     if _abs is None:
                         return _lm.render_concise(win, event, is_status, is_error)
                     task, title_arrived = _abs
-                    try:
+                    with guard(Boundary.UI_SLOT, "concise_render.render_concise:231"):
                         batch = win.task_manager.batch_of_task(tid)
                         if batch is not None:
                             _members = win.task_manager.batch_members(batch.batch_id)
@@ -238,10 +222,8 @@ class ConciseRenderService:
                                 _members,
                                 pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
-                            try:
+                            with guard(Boundary.UI_SLOT, "concise_render.render_concise:241"):
                                 win._pick_ctrl.refresh_entry_minibar(batch, _members)
-                            except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
-                                pass
                         elif title_arrived:
                             refresh_task_card(
                                 win.console, task,
@@ -251,8 +233,6 @@ class ConciseRenderService:
                             update_task_bar(
                                 win.console, task,
                                 pick_open=win._pick_ctrl._task_pick_open(task.task_id))
-                    except Exception:  # noqa: BLE001, S110 — 바 갱신 실패 무시
-                        pass
                 else:
                     # 결론 흡수 — 경로는 원자 참조, 크기는 실측한다.
                     # 문자열 파싱으로 값을 뽑지 않는다 (§12-48).
@@ -269,7 +249,7 @@ class ConciseRenderService:
                     )
                     if task is None:
                         return _lm.render_concise(win, event, is_status, is_error)
-                    try:
+                    with guard(Boundary.UI_SLOT, "concise_render.render_concise:272"):
                         batch = win.task_manager.batch_of_task(tid)
                         if batch is not None:
                             _members = win.task_manager.batch_members(batch.batch_id)
@@ -279,22 +259,18 @@ class ConciseRenderService:
                                 _members,
                                 pick_open=win._pick_ctrl._batch_pick_open(batch.batch_id),
                             )
-                            try:
+                            with guard(Boundary.UI_SLOT, "concise_render.render_concise:282"):
                                 win._pick_ctrl.refresh_entry_minibar(batch, _members)
-                            except Exception:  # noqa: BLE001, S110 — 미니바 실패 무시
-                                pass
                         else:
                             refresh_task_card(
                                 win.console, task,
                                 pick_open=win._pick_ctrl._task_pick_open(task.task_id),
                             )
-                    except Exception:  # noqa: BLE001, S110 — 카드 갱신 실패 무시
-                        pass
                 return None
             bid = batch_id_from_slot(cid)
             if bid is not None:
                 # 배치 결론줄 — 배치 카드만 갱신하고 인쇄는 생략한다
-                try:
+                with guard(Boundary.UI_SLOT, "concise_render.render_concise:297"):
                     batch = win.task_manager.get_batch(bid)
                     if batch is not None:
                         refresh_batch_card(
@@ -303,8 +279,6 @@ class ConciseRenderService:
                             win.task_manager.batch_members(bid),
                             pick_open=win._pick_ctrl._batch_pick_open(bid),
                         )
-                except Exception:  # noqa: BLE001, S110 — 갱신 실패 무시
-                    pass
                 return None
 
         return _lm.render_concise(win, event, is_status, is_error)
