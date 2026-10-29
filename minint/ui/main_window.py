@@ -4,6 +4,7 @@
 MainWindow가 믹신을 상속해 메서드 해석 순서만 바뀐다 — 호출부는 여전히
 `win.<method>()`다. 새 메서드는 도메인에 맞는 믹신에 넣는다.
 """
+
 import os
 import sys
 from collections import deque
@@ -40,6 +41,7 @@ from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.infra.watchdog import (
     ANALYSIS_DEADLINE_SEC,
@@ -157,10 +159,8 @@ class MainWindow(
         self._render_service = ConciseRenderService(self)
         self.task_manager = TaskManager(cfg=self.cfg, parent=self)
         # [G-2a] 분석 귀속 뷰 반응 — 카드 시드·슬롯 정리는 구독으로만 온다.
-        try:
+        with guard(Boundary.UI_SLOT, "main_window.__init__:160"):
             self.task_manager.analysis_adopted.connect(self._on_analysis_adopted_view)
-        except Exception:  # noqa: BLE001, S110 — 구 TaskManager 호환
-            pass
         # [T-3] TXT enrich 드라이버 등록부 — 배치별 1워커 + 활성 슬롯 집합.
         # 종료(abort 파기·창 닫기)가 아니면 워커가 스스로 finished로 정리한다.
         self._txt_enrichers: dict = {}
@@ -722,11 +722,9 @@ class MainWindow(
         # [ESC 문구] 표가 열려 있으면 ESC는 표 취소다 — RUNNING이어도 Cancel.
         # 라우팅(_esc_action)과 같은 순서 (표 우선). 상태머신은 그대로.
         # X 문구는 고정이라 활성만 맞춘다.
-        try:
+        with guard(Boundary.UI_SLOT, "main_window.update_ui_state:725"):
             if self._pick_ctrl._pick_active():
                 self.action_bar.btn_esc.setEnabled(True)
-        except Exception:  # noqa: BLE001, S110 — 문구 실패 무시
-            pass
 
         # HeaderBarWidget 버튼들만 직접 제어
         self.btn_open.setEnabled(True)
@@ -737,14 +735,12 @@ class MainWindow(
         # [실패→재시도] 전패 배치가 열려 있고 입력 URL이 같으면 Start→Retry.
         # [A-2/A-3] 열려 있는 설정 다이얼로그의 배치 설정을 상태에 맞게 잠근다.
         # 모델리스라 다운로드 시작 후에도 설정창이 살아있을 수 있다.
-        try:
+        with guard(Boundary.UI_SLOT, "main_window.update_ui_state:740"):
             dlg = getattr(self, "settings_dlg", None)
             if dlg is not None and dlg.isVisible():
                 gate = getattr(dlg, "refresh_state_gate", None)
                 if callable(gate):
                     gate()
-        except Exception:  # noqa: BLE001, S110 — 게이트 실패가 상태 갱신을 막지 않음
-            pass
 
         # [v3.13.0 BUG-15] 콘솔 상태 줄 플래그를 여기서 건드리지 않는다.
         # 상태 줄 덮어쓰기는 ConciseLogConsole.append()가 단독 소유한다.
@@ -772,10 +768,8 @@ class MainWindow(
 
     def _on_retry_tick(self) -> None:
         """재시도 카운트다운 1초 틱 — 코디네이터에 위임 (win 소유 타이머)."""
-        try:
+        with guard(Boundary.UI_SLOT, "main_window._on_retry_tick:775"):
             self.download_coord._retry_tick()
-        except Exception:  # noqa: BLE001, S110 — 틱 실패 무시
-            pass
 
     def _on_bus_analyze_result(self, event) -> None:
         from minint.core.event_bus import AnalyzeResult

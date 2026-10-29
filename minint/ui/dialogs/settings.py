@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from minint.foundation import config
+from minint.foundation.errors import Boundary, guard
 from minint.infra.ytdlp.cookies import get_browser_cookies
 from minint.ui import theme
 from minint.ui.dialogs.cookie import CookieSelectDialog, CookieViewerDialog
@@ -91,11 +92,9 @@ class SettingsDialog(QDialog):
         enabled = self._batch_scoped_enabled()
         for w in (getattr(self, "chk_audio", None),
                   getattr(self, "cb_container", None)):
-            try:
+            with guard(Boundary.UI_SLOT, "settings.refresh_state_gate:94"):
                 if w is not None:
                     w.setEnabled(enabled)
-            except Exception:  # noqa: BLE001, S110 — 잠금 실패 무시
-                pass
 
     # ── 자체 방어적 위임 메서드 ───────────────────────────────
     def save_cfg(self):
@@ -498,12 +497,10 @@ class SettingsDialog(QDialog):
 
     def _on_clear_finished(self):
         """완료 카드 일괄 회수 — 건수를 버튼에 1회 표시."""
-        try:
+        with guard(Boundary.UI_SLOT, "settings._on_clear_finished:501"):
             win = getattr(self, "parent_win", None)
             n = win.clear_finished_tasks() if win is not None else 0
             self.btn_clear_finished.setText(f"[ Cleared {n} finished ]")
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
 
     def view_cookie(self):
         cookie_src = self.cfg.get("browser_cookie", "none")
@@ -644,13 +641,11 @@ class SettingsDialog(QDialog):
         self.update_filename_preview()
         self.update_ui_state()
         # [A-2/A-3] 분석済み IDLE이면 카드 2행을 새 모드로 즉시 재렌더.
-        try:
+        with guard(Boundary.UI_SLOT, "settings._on_audio_only_toggled:647"):
             refresh = getattr(getattr(self, "parent_win", None),
                               "refresh_analysis_card", None)
             if callable(refresh):
                 refresh()
-        except Exception:  # noqa: BLE001, S110 — 카드 실패가 설정을 막지 않음
-            pass
 
     def _populate_container(self, audio_only: bool) -> None:
         """컨테이너 드롭다운 갈아끼우기 (6번) — audio면 mp3/m4a/webm."""

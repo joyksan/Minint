@@ -3,6 +3,7 @@
 MainWindow Layer 2(URL 입력, 프롬프트, 디바운스 타이머, TXT 로드, ENTER/ESC 액션)를
 단일 책임 위젯으로 캡슐화한다.
 """
+
 import os
 import re
 
@@ -17,6 +18,7 @@ from PySide6.QtWidgets import (
 )
 
 from minint.control.state import AppPhase
+from minint.foundation.errors import Boundary, guard
 from minint.ui import theme
 
 
@@ -150,10 +152,8 @@ class ActionBarWidget(QGroupBox):
                 Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
             )
         ):
-            try:
+            with guard(Boundary.UI_SLOT, "action_bar.eventFilter:153"):
                 self.pick_key_handler(event.key(), event.modifiers())
-            except Exception:  # noqa: BLE001, S110 — 키 처리가 입력을 막지 않음
-                pass
             return True
         return super().eventFilter(obj, event)
 

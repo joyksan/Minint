@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from minint.foundation.errors import Boundary, guard
 from minint.ui import theme
 
 # [B8/A-F9] 힌트 역할 — 이름·힌트 합성 문자열의 매번 분할 대신 모델에 보관.
@@ -220,10 +221,8 @@ class _TuiComboDelegate(QStyledItemDelegate):
         # ClearType 프린지로 어긋나 보이는 실측. 픽셀 베이스라인은 원래 일치.
         self._tag_font = QFont(self._item_font)
         self._tag_font.setPointSize(max(7, self._item_font.pointSize() - 2))
-        try:
+        with guard(Boundary.UI_SLOT, "custom_combo.__init__:223"):
             self._tag_font.setStyleStrategy(QFont.StyleStrategy.NoSubpixelAntialiasing)
-        except Exception:  # noqa: BLE001, S110 — 미지원 Qt는 기본 AA 유지
-            pass
 
     def sizeHint(self, option, index) -> QSize:
         return QSize(self._combo._ITEM_LEFT_PAD * 2, self._combo._ITEM_ROW_H)

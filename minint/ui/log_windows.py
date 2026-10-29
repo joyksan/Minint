@@ -11,6 +11,7 @@ from minint.foundation.diagnostics import (
     raw_log_handler as raw_log,
 )
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 from minint.infra.os_platform import reveal_in_file_manager as _open_windows_explorer
 from minint.ui.dialogs import (
     VerboseLogWindow,
@@ -66,10 +67,8 @@ class MainWindowLogsMixin:
 
     def forget_card_log(self, key: str) -> None:
         """카드가 사라지면 그 로그도 사라진다 — 메모리 수명 = 카드 수명."""
-        try:
+        with guard(Boundary.UI_SLOT, "log_windows.forget_card_log:69"):
             self.task_logs.forget(key)
-        except Exception:  # noqa: BLE001, S110 — 정리 실패 무시
-            pass
         opened = getattr(self, "_task_log_win", None)
         if opened is not None and opened[0] == key:
             self._close_task_log()

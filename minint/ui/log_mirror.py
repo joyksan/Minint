@@ -2,8 +2,10 @@
 
 MainWindow는 이 모듈 함수에 (fake-self 호환) 바인딩으로 위임한다.
 """
+
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics.log_event import LogEvent
+from minint.foundation.errors import Boundary, guard
 
 
 def clear_concise_progress(self, component_id):
@@ -111,12 +113,10 @@ def render_concise(self, event, is_status=False, is_error=False):
     # 살아 있으면 멱등 스킵(마지막 항목 구분자), 죽었으면(비동기 사이 reflow)
     # 여기서 보충한다 — 정확히 1줄. F12/파일 경로는 이 함수를 안 탄다.
     if getattr(event, "new_queue", False):
-        try:
+        with guard(Boundary.UI_SLOT, "log_mirror.render_concise:114"):
             _sep = getattr(getattr(self, "console", None), "add_task_separator", None)
             if callable(_sep):
                 _sep()
-        except Exception:  # noqa: BLE001, S110 — 백스톱 실패 무시 (동기분 유지)
-            pass
     # [성공 마감은 제거, 실패 마감은 확정] 설치가 끝나면 슬롯은
     # 사라진다. 실패 줄은 화면에 남긴다 (증거). 추적 중이 아니면
     # 기존 경로로 폴백한다.
