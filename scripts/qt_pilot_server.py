@@ -45,6 +45,22 @@ def click_widget(target_object_name: str) -> str:
 
 
 @mcp.tool()
+def click_at(target_object_name: str, x: int, y: int) -> str:
+    """위젯 로컬 좌표 (x, y)를 좌클릭합니다.
+
+    `target_object_name`이 빈 문자열이면 메인 창 기준 좌표를 사용합니다.
+    콘솔 카드처럼 위젯이 아닌 페인트 영역을 클릭할 때 씁니다.
+    """
+    res = send_ipc({
+        "action": "click_at",
+        "target": target_object_name,
+        "x": x,
+        "y": y,
+    })
+    return res.get("status", "error")
+
+
+@mcp.tool()
 def type_text(target_object_name: str, text: str) -> str:
     """지정된 objectName을 가진 입력창(QLineEdit 등)에 텍스트를 입력합니다."""
     res = send_ipc({"action": "type", "target": target_object_name, "text": text})

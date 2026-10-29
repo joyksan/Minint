@@ -1,6 +1,6 @@
 import json
 
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import QObject, QPoint, Qt
 from PySide6.QtNetwork import QHostAddress, QTcpServer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
@@ -103,6 +103,32 @@ class QtPilotHook(QObject):
                     QTest.mouseClick(target, Qt.MouseButton.LeftButton)
             else:
                 response = {"status": "error", "message": "Widget not found"}
+
+        elif action == "click_at":
+            target_name = cmd.get("target")
+            target = (
+                self.window.findChild(QWidget, target_name)
+                if target_name else self.window
+            )
+            if not target:
+                response = {"status": "error", "message": "Widget not found"}
+            else:
+                try:
+                    x = int(cmd["x"])
+                    y = int(cmd["y"])
+                except (KeyError, TypeError, ValueError):
+                    response = {
+                        "status": "error",
+                        "message": "x and y must be integers",
+                    }
+                else:
+                    QTest.mouseClick(
+                        target,
+                        Qt.MouseButton.LeftButton,
+                        Qt.KeyboardModifier.NoModifier,
+                        QPoint(x, y),
+                    )
+                    response["clicked_at"] = [x, y]
 
         elif action == "type":
             target = self.window.findChild(QWidget, cmd.get("target"))
