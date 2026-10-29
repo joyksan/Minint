@@ -2,6 +2,7 @@
 
 MainWindow는 이 모듈 함수에 (fake-self 호환) 바인딩으로 위임한다.
 """
+from contextlib import suppress
 
 from minint.foundation.diagnostics import log_emitter_service as log_emitter
 from minint.foundation.diagnostics.log_event import LogEvent
@@ -250,10 +251,8 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
         try:
             win.append(stamped, is_status, component_id)
         except (AttributeError, RuntimeError, TypeError):
-            try:
+            with suppress((AttributeError, RuntimeError)):
                 win.append(stamped, is_status)
-            except (AttributeError, RuntimeError):
-                pass
 
 
 def _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg: str | None = None):
@@ -268,16 +267,12 @@ def _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg: str 
     override = getattr(self, "_mirror_full_log", None)
     # 무한 재귀 방지: 바인딩된 메서드가 log_mirror.mirror_full_log 자체면 스킵.
     if callable(override) and getattr(override, "__func__", None) is not mirror_full_log:
-        try:
+        with suppress(TypeError):
             if raw_msg is not None:
                 return override(raw_msg, is_status)
             return override(stamped.split("] ", 1)[-1] if "] " in stamped else stamped,
                             is_status)
-        except TypeError:
-            pass
     win = getattr(self, "verbose_win", None)
     if win is not None and win.isVisible():
-        try:
+        with suppress((AttributeError, RuntimeError, TypeError)):
             win.append(stamped, is_status, component_id)
-        except (AttributeError, RuntimeError, TypeError):
-            pass

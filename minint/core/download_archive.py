@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+from contextlib import suppress
 from pathlib import Path
 
 from minint.core.url_normalizer import normalize_target_url
@@ -34,15 +35,13 @@ class DownloadArchive:
             self._conn = sqlite3.connect(str(self._path))
             self._conn.execute(_SCHEMA)
             self._conn.commit()
-            try:
+            with suppress(sqlite3.Error):
                 rows = self._conn.execute("SELECT entry FROM archive").fetchall()
                 # 합집합이어야 한다 — record()가 먼저 _mem에 넣고 _connect()를
                 # 부르면, 대입은 그 첫 키를 DB 로드로 덮어써 len()이 1 작아진다
                 # (check()는 DB 폴백이 있어 증상이 숨는다). 신규 인스턴스에서는
                 # _mem이 비어 있으므로 합집합 = DB 전량이다.
                 self._mem |= {r[0] for r in rows}
-            except sqlite3.Error:
-                pass
         return self._conn
 
     @staticmethod
@@ -79,40 +78,32 @@ class DownloadArchive:
         if not key:
             return
         self._mem.add(key)
-        try:
+        with suppress(sqlite3.Error):
             self._connect().execute(
                 "INSERT OR IGNORE INTO archive(entry, done_at) VALUES(?, ?)",
                 (key, time.time()))
             self._conn.commit()
-        except sqlite3.Error:
-            pass
 
     def clear(self) -> int:
         """전량 삭제 — 수동 일괄 정리용. 삭제 건수 반환."""
         n = len(self._mem)
         self._mem.clear()
-        try:
+        with suppress(sqlite3.Error):
             self._connect().execute("DELETE FROM archive")
             self._conn.commit()
-        except sqlite3.Error:
-            pass
         return n
 
     def __len__(self) -> int:
         # 지연 로드 반영 — 신규 인스턴스에서 len()이 0을 돌려주면 "비었다"는
         # 거짓말이 된다(check()는 DB를 보므로 통과하고 len만 틀리는 비대칭).
-        try:
+        with suppress(sqlite3.Error):
             self._connect()
-        except sqlite3.Error:
-            pass
         return len(self._mem)
 
     def close(self) -> None:
         if self._conn is not None:
-            try:
+            with suppress(sqlite3.Error):
                 self._conn.close()
-            except sqlite3.Error:
-                pass
             self._conn = None
 
 

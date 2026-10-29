@@ -1,3 +1,4 @@
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -45,7 +46,7 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
         return
     insert = getattr(console, "insert_after_component", None)
     if anchor and callable(insert):
-        try:
+        with suppress(TypeError):
             if insert(
                 anchor, "\n".join(lines), False, False, None, True,
                 component_id=component_id, verbatim=True,
@@ -53,19 +54,14 @@ def _mount_table_block(console, component_id, lines, row_ids, line_spans,
             ):
                 on_mounted()
                 return
-        except TypeError:
-            pass
     append = getattr(console, "append", None)
     if callable(append):
-        try:
+        with suppress(TypeError):
             append(
                 "\n".join(lines), False, False, None, True,
                 component_id=component_id, verbatim=True,
                 row_ids=row_ids, line_spans=line_spans,
             )
-        except TypeError:
-            # 구 콘솔 API — 표 삽입 불가. 조용히 포기한다.
-            pass
     on_mounted()
 
 

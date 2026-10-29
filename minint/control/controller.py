@@ -283,10 +283,8 @@ class MediaController(QObject):
         # 시그널 연결 해제
         if running:
             for sig in (w.result_ready, w.error_occurred, w.activity, w.finished):
-                try:
+                with suppress((TypeError, AttributeError)):
                     sig.disconnect()
-                except (TypeError, AttributeError):
-                    pass
         with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:306"):
             quit_method = getattr(w, "quit", None)
             if callable(quit_method):

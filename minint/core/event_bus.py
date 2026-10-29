@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -216,10 +217,8 @@ class EventBus:
         subs = self._subs.get(event_type)
         if subs is None:
             return
-        try:
+        with suppress(ValueError):
             subs.remove(handler)
-        except ValueError:
-            pass
 
     def emit(self, event: object) -> None:
         """발행. 디스패처가 설정되어 있으면 디스패처에 위임하고, 없으면 동기 전달한다."""

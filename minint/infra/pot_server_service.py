@@ -211,10 +211,8 @@ def assign_to_job_object(proc) -> None:
     """Windows: Job Object 할당을 통한 수명주기 연동."""
     assigned = attach_to_parent_lifecycle(proc)
     if proc is not None:
-        try:
+        with suppress(AttributeError):
             proc._ct_job = bool(assigned)
-        except AttributeError:
-            pass
 
 
 def _kill(proc: subprocess.Popen | None) -> None:
@@ -578,10 +576,8 @@ def _run_and_stream_log(
         return -1
     finally:
         if proc_registry is not None and proc in proc_registry:
-            try:
+            with suppress(ValueError):
                 proc_registry.remove(proc)
-            except ValueError:
-                pass
         if proc and proc.poll() is None:
             kill_tree_platform(proc)
 

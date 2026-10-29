@@ -12,13 +12,13 @@
 파일 I/O와 구독자 호출은 단일 dispatcher 스레드에서 순차 처리하며,
 구독자 콜백은 dispatcher lock을 잡지 않은 상태에서 호출한다.
 """
-
 import os
 import queue
 import sys
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 
 from minint.foundation.errors import Boundary, guard
 
@@ -170,26 +170,20 @@ class _RawDispatcher:
     def unsubscribe_concise(self, fn: Callable) -> None:
         """TUI 구독 해제 — 소유 창 소멸 시 호출 (누수 차단). 없으면 조용히."""
         with self._lock:
-            try:
+            with suppress(ValueError):
                 self._concise_subs.remove(fn)
-            except ValueError:
-                pass
 
     def unsubscribe_full(self, fn: Callable) -> None:
         """F12 구독 해제 — 소유 창 소멸 시 호출 (누수 차단). 없으면 조용히."""
         with self._lock:
-            try:
+            with suppress(ValueError):
                 self._full_subs.remove(fn)
-            except ValueError:
-                pass
 
     def unsubscribe_task(self, fn: Callable) -> None:
         """카드 로그 구독 해제 (누수 차단). 없으면 조용히."""
         with self._lock:
-            try:
+            with suppress(ValueError):
                 self._task_subs.remove(fn)
-            except ValueError:
-                pass
 
     def publish(self, event: LogEvent, to_tui: bool | None = None) -> bool:
         try:
@@ -214,10 +208,8 @@ class _RawDispatcher:
             msg=_HISTORY_SUMMARY,
             is_error=True,
         )
-        try:
+        with suppress(queue.Full):
             self._queue.put_nowait((event, True))
-        except queue.Full:
-            pass
 
     def _run(self) -> None:
         while not self._stop.is_set():

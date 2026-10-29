@@ -1,6 +1,8 @@
 """로그 표면 — TUI 미러·F12 창·카드별 로그 창."""
 from __future__ import annotations
 
+from contextlib import suppress
+
 from PySide6.QtCore import (
     QObject,
     Signal,
@@ -76,10 +78,8 @@ class MainWindowLogsMixin:
     def _close_task_log(self):
         opened = getattr(self, "_task_log_win", None)
         if opened is not None:
-            try:
+            with suppress(RuntimeError):
                 opened[1].close()
-            except RuntimeError:
-                pass
             self._task_log_win = None
 
     def open_task_log(self, task_id: str, title: str = "") -> None:

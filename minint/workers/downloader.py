@@ -372,11 +372,11 @@ class DownloadWorker(QThread):
         except _pe.UserCanceledDownload:
             # [B6] 취소는 실패가 아니다 — 전용 예외 우선 처리 (문자열 매칭 폐지).
             # hook이 취소를 raise하면 여기서 정리 없이 통과한다.
-            pass
+            return
         except _pe.UserPausedDownload:
             # [일시중지] 취소와 같은 탈출이지만 정리 없이 통과한다.
             # .part·조각을 지우지 않으므로 재시작이 중단점에서 이어받는다.
-            pass
+            return
         except Exception as ex:  # noqa: BLE001
             # [B6] 1차 판정은 구조 신호 — 문자열 매칭("CANCELED_BY_USER"/한글) 폐지.
             if not self.state["canceled"]:

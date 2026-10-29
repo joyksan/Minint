@@ -7,6 +7,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -68,12 +69,10 @@ def _sync_download(self, task: DownloadTask, request, part_path, loop) -> Downlo
             request, timeout=self.base_timeout
         ) as response, part_path.open("wb") as output:
             # Set per-read timeout on the underlying socket
-            try:
+            with suppress(AttributeError):
                 sock = response.fp.raw._sock
                 if sock is not None:
                     sock.settimeout(_READ_TIMEOUT)
-            except AttributeError:
-                pass  # socket not accessible, continue without per-read timeout
 
             total = int(response.headers.get("Content-Length", 0))
             status_code = getattr(response, "status", 200)
@@ -287,9 +286,5 @@ class ParallelDownloader:
     @staticmethod
     def _remove_part_file(task: DownloadTask) -> None:
         part_path = task.dest.with_suffix(task.dest.suffix + ".part")
-        try:
+        with suppress(OSError):
             part_path.unlink()
-        except FileNotFoundError:
-            pass
-        except OSError:
-            pass

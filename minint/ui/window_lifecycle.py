@@ -357,10 +357,8 @@ class MainWindowLifecycleMixin:
 
     def _drop_retired(self, worker):
         retired = getattr(self, "_retired_workers", [])
-        try:
+        with suppress(ValueError):
             retired.remove(worker)
-        except ValueError:
-            pass
 
     def showEvent(self, event):
         super().showEvent(event)

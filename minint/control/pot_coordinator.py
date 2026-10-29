@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from contextlib import suppress
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
@@ -30,10 +31,8 @@ def _provision_ffmpeg_sync(log_func):
             code = res.code
             if isinstance(code, components.FfmpegErr):
                 return code
-            try:
+            with suppress(ValueError):
                 return components.FfmpegErr(code)
-            except ValueError:
-                pass
         err_msg = (res.error or "").lower()
         if "incompatible" in err_msg:
             return components.FfmpegErr.BINARY_INCOMPATIBLE
@@ -503,10 +502,8 @@ class POTCoordinator(QObject):
         self._retiring.append(worker)
 
     def _drop_retired(self, worker) -> None:
-        try:
+        with suppress(ValueError):
             self._retiring.remove(worker)
-        except ValueError:
-            pass
 
     # ── EventBus 발행 (v4.0.0 Phase 1) ──────────────────────────
     # Qt Signal과 병렬 발행 — Coordinator는 버스를 구독한다.
