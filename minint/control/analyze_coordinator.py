@@ -7,9 +7,8 @@ MainWindow에는 위임 껍데기만 남겨 호출부·테스트를 건드리지
 """
 from __future__ import annotations
 
-from typing import Any
-
 from minint.control.analysis_aux import AnalysisAuxMixin
+from minint.control.ports import CoordinatorHost
 from minint.core.content_type import _media_kind_for_display, detect_log_content_kind
 from minint.core.media import playlist_second_line
 from minint.core.task_model import InvalidStateTransitionError, TaskState
@@ -28,7 +27,7 @@ from minint.foundation.errors import Boundary, guard
 class AnalyzeCoordinator(AnalysisAuxMixin):
     """분석 워치독 무장/해제 및 enrich 진행 슬롯 Coordinator (Seam G-2)."""
 
-    def __init__(self, win: Any) -> None:
+    def __init__(self, win: CoordinatorHost) -> None:
         self.win = win
 
     def preflight_deps_check(self) -> bool:

@@ -11,6 +11,7 @@ from contextlib import suppress
 from typing import Any
 
 from minint.control.controller import MediaController
+from minint.control.ports import CoordinatorHost
 from minint.control.state import AppPhase
 from minint.core.task_model import (
     TaskState,
@@ -83,7 +84,7 @@ class DownloadCoordinator:
     # 재시도 가능 실패 — 일시적·외부성만. 게이트·부재는 즉시 확정한다.
     RETRYABLE_CODES = frozenset({"bot check", "network error", "download failed"})
 
-    def __init__(self, win: Any) -> None:
+    def __init__(self, win: CoordinatorHost) -> None:
         self.win = win
         from minint.control.download_retrier import DownloadRetrier
         from minint.control.download_starter import DownloadStarter
