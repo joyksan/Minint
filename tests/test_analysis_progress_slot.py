@@ -2,33 +2,8 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from minint.ui.main_window import MainWindow
 from tests.support import call_view
-
-
-@pytest.fixture
-def qapp():
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def win(qapp):
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 def _worker():
@@ -45,7 +20,6 @@ def _worker():
 
 def test_enrich_ticks_share_single_slot():
     """(0/N)~(N/N) 전 틱이 같은 component + is_progress."""
-    from unittest.mock import patch
 
     w, _mod = _worker()
     entries = [
@@ -76,7 +50,6 @@ def test_enrich_ticks_share_single_slot():
 
 def test_enrich_counts_all_rows():
     """길이 확정행도 분모 포함·즉시 완료 — 다중은 전행 n/m."""
-    from unittest.mock import patch
 
     w, _mod = _worker()
     entries = [
@@ -103,7 +76,6 @@ def test_enrich_counts_all_rows():
 def test_clear_removes_progress_slot():
     """종료 정리는 analysis-progress 컴포넌트를 제거한다."""
     from minint.control.analyze_coordinator import AnalyzeCoordinator
-    from minint.ui.main_window import MainWindow
 
     removed: list = []
     fake = SimpleNamespace(

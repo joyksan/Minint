@@ -6,22 +6,10 @@
 """
 from unittest.mock import patch
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
 from tests.support import call_view
-
-
-@pytest.fixture
-def qapp():
-    """QApplication 싱글톤 피스처."""
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-    yield app
 
 
 def test_download_worker_config_isolation():

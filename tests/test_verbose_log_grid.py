@@ -6,20 +6,9 @@ import os
 import re
 from collections import deque
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from minint.foundation.diagnostics.log_event import LogEvent, sanitize_module_name
 from minint.ui.dialogs.verbose_log import VerboseLogWindow, _VerboseLogView
 from minint.ui.log_mirror import mirror_event_full
-
-
-@pytest.fixture(scope="module")
-def qapp():
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-    return app
 
 
 def test_f12_text_color_matches_tui_value(qapp):

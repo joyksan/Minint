@@ -1,15 +1,7 @@
 """워커 참조 레이스 — finished 슬롯이 새 워커를 지우지 않는다."""
 from types import SimpleNamespace
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from minint.control.controller import MediaController
-
-
-@pytest.fixture
-def qapp():
-    return QApplication.instance() or QApplication([])
 
 
 def _ctrl(qapp):

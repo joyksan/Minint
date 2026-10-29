@@ -5,36 +5,11 @@ import os
 import tempfile
 from unittest.mock import patch
 
-import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import TaskState
 from minint.media.variant import variants_from_lists
-from minint.ui.main_window import MainWindow
 from tests.support import call_view
-
-
-@pytest.fixture
-def qapp():
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def win(qapp):
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        # POT prewarm 및 네트워크 작업 비활성화
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 class TestActionBarToTaskManagerWiring:
@@ -238,7 +213,6 @@ class TestCardActionDispatch:
         assert win.task_manager.get_task(task.task_id) is None
 
     def test_copy_puts_url_on_clipboard(self, win, qapp) -> None:
-        from PySide6.QtWidgets import QApplication
 
         target_url = "https://youtu.be/dispatch_copy"
         win.enqueue_urls_to_task_manager([target_url])
@@ -684,7 +658,6 @@ class TestBatchActionDispatch:
         assert m.call_count == 1
 
     def test_copy_uses_source_url(self, win, qapp) -> None:
-        from PySide6.QtWidgets import QApplication
 
         batch, _members = self._failed_batch(win, qapp)
         win._on_batch_action("copy", batch.batch_id)

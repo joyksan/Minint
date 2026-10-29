@@ -6,22 +6,11 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
 from PySide6.QtCore import QEvent, Qt
 from PySide6.QtGui import QKeyEvent
-from PySide6.QtWidgets import QApplication
 
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.ui.main_window import MainWindow
-
-
-@pytest.fixture
-def qapp():
-    """QApplication 싱글톤 인스턴스 피스처."""
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-    yield app
 
 
 def test_settings_accessible_during_startup_error(qapp):

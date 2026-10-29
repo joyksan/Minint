@@ -9,39 +9,13 @@
 """
 from __future__ import annotations
 
-from unittest.mock import patch
-
-import pytest
 from PySide6.QtWidgets import QApplication
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.media.variant import variants_from_lists
 from minint.ui.log_console import ConciseLogConsole
-from minint.ui.main_window import MainWindow
 from minint.ui.task_card_console import card_line_id, seed_task_card
 from tests.support import call_view
-
-
-@pytest.fixture
-def qapp():
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def win(qapp):
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 def _close_view(view) -> None:

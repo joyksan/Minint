@@ -1,35 +1,7 @@
 """봇차단 우아한 인계 — 즉시 실패 전이, 원인 표시, 자동 재시도 3회."""
 from types import SimpleNamespace
 
-import pytest
-from PySide6.QtWidgets import QApplication
-
 from minint.core.task_model import DownloadTask, TaskState
-from minint.ui.main_window import MainWindow
-
-
-@pytest.fixture
-def qapp():
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def win(qapp):
-    from unittest.mock import patch
-
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 def _log_fail_event(component_id, msg="bot blocked"):

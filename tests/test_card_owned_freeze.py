@@ -13,40 +13,13 @@
 """
 from __future__ import annotations
 
-from unittest.mock import patch
-
 import pytest
 from PySide6.QtTest import QTest
 
 from minint.core.task_model import DownloadTask, TaskState
 from minint.media.variant import variants_from_lists
 from minint.pipeline.progress_emitter_service import dl_slot_for_epoch
-from minint.ui.main_window import MainWindow
 from tests.support import call_view
-
-
-@pytest.fixture
-def qapp():
-    from PySide6.QtWidgets import QApplication
-
-    return QApplication.instance() or QApplication([])
-
-
-@pytest.fixture
-def win(qapp):
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 def _epoch_freeze_entries(win) -> list:

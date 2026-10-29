@@ -1,8 +1,6 @@
 """minint.ui.log_console 단위 테스트 — format_log_line 포맷 규격."""
 import os
 
-import pytest
-
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from minint.foundation.diagnostics.log_emitter_service import (
@@ -117,16 +115,6 @@ class TestResizeBudgetPath:
     세그폴트(EXC_BAD_ACCESS at Py_FinalizeEx) 유발 이력. (2026-09-14)
     이 경로는 반드시 정상 동작해야 한다.
     """
-
-    @pytest.fixture(scope="class")
-    def qapp(self):
-        from PySide6.QtWidgets import QApplication
-
-        app = QApplication.instance() or QApplication([])
-        yield app
-        app.processEvents()
-
-
 
 def test_grid_text_edit_log_clicked_signal(qapp, tmp_path, monkeypatch):
     """행 media_ref 클릭 → log_clicked 방출 (B2, 모델 경로)."""
@@ -422,7 +410,6 @@ class TestProgressLineSpansPreservation:
         ]
         # C4 Editorial Ice 아이스 화이트 헤드 색상(#F0F3FF) 검증
         assert LOG_COLOR_BAR_HEAD.upper() == "#F0F3FF"
-
 
 
 def test_error_slot_overwrites_one_line(qapp):

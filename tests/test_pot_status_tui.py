@@ -1,8 +1,6 @@
 """POT 상태 TUI 계약 — probe 내막 F12 전용 + ready 마감 구독."""
 from types import SimpleNamespace
 
-import pytest
-
 from minint.control.pot_coordinator import _POTWorker
 from minint.control.startup_coordinator import StartupCoordinator
 from minint.media.variant import variants_from_lists
@@ -161,26 +159,6 @@ def test_pot_fail_clears_pot_wait(qapp):
 
 
 class TestAnalyzeMarksGated:
-    @pytest.fixture
-    def win(self, qapp):
-        from unittest.mock import patch
-
-        from minint.ui.main_window import MainWindow
-
-        with patch.object(MainWindow, "_start_update_check", lambda self: None):
-            w = MainWindow()
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.ensure_ready = lambda *a, **k: None
-            try:
-                yield w
-            finally:
-                if hasattr(w, "_pot_manager") and w._pot_manager:
-                    w._pot_manager.cancel()
-                w._on_destroyed_unsubscribe()
-                w.hide()
-                w.deleteLater()
-                qapp.processEvents()
-
     def _task(self, win, url, tid):
         from minint.core.task_model import DownloadTask, TaskState
 

@@ -96,6 +96,28 @@ def qapp(qt_application):
     return qt_application
 
 
+@pytest.fixture
+def win(qapp):
+    """표준 MainWindow — 업데이트 체크·POT 프리웜을 끄고 teardown을 고정한다."""
+    from unittest.mock import patch
+
+    from minint.ui.main_window import MainWindow
+
+    with patch.object(MainWindow, "_start_update_check", lambda self: None):
+        w = MainWindow()
+        if hasattr(w, "_pot_manager") and w._pot_manager:
+            w._pot_manager.ensure_ready = lambda *a, **k: None
+        try:
+            yield w
+        finally:
+            if hasattr(w, "_pot_manager") and w._pot_manager:
+                w._pot_manager.cancel()
+            w._on_destroyed_unsubscribe()
+            w.hide()
+            w.deleteLater()
+            qapp.processEvents()
+
+
 @pytest.fixture(autouse=True)
 def isolate_raw_log() -> Generator[None, None, None]:
     """각 단위 테스트 간 raw_log 버스 잔여 큐 플러시 및 오염 방지."""

@@ -1,28 +1,7 @@
 """다운로드 중 목록 열기 보존 — 틱이 S를 덮지 않고, ESC는 표 취소."""
-import pytest
 
 from minint.core.task_model import DownloadTask, TaskState
-from minint.ui.main_window import MainWindow
 from tests.support import call_view
-
-
-@pytest.fixture
-def win(qapp):
-    from unittest.mock import patch
-
-    with patch.object(MainWindow, "_start_update_check", lambda self: None):
-        w = MainWindow()
-        if hasattr(w, "_pot_manager") and w._pot_manager:
-            w._pot_manager.ensure_ready = lambda *a, **k: None
-        try:
-            yield w
-        finally:
-            if hasattr(w, "_pot_manager") and w._pot_manager:
-                w._pot_manager.cancel()
-            w._on_destroyed_unsubscribe()
-            w.hide()
-            w.deleteLater()
-            qapp.processEvents()
 
 
 def _batch_env(win):
