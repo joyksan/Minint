@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Signal
 
 from minint.control.state import AppState
 from minint.core.url_normalizer import normalize_target_url
+from minint.foundation.errors import Boundary, guard
 from minint.foundation.site_detector import _DOMAIN_EXTRACTORS
 from minint.workers.analyzer import AnalyzeWorker
 from minint.workers.downloader import DownloadWorker
@@ -123,7 +124,7 @@ class MediaController(QObject):
             # ponytail: 청크 단위 킬이라 최종 청크 수신 후·PP 중 취소는
             # 실행 자체를 못 멈춘다 — 회계만 ABORT로 맞춘다(PP 게이트).
             # upgrade: PP ffmpeg 핸들 확보 시 진짜 킬.
-            try:
+            with guard(Boundary.UI_SLOT, "controller._set_canceled:126"):
                 _w = self.worker_dl
                 _st = getattr(_w, "_live_state", None)
                 if isinstance(_st, dict):
@@ -131,8 +132,6 @@ class MediaController(QObject):
                 _ctx = getattr(_w, "_ctx", None)
                 if _ctx is not None:
                     _ctx._last_speed = ""
-            except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                pass
 
     def _set_paused(self, val: bool):
         if self.state.download.paused != val:
@@ -143,13 +142,11 @@ class MediaController(QObject):
             # 늦게 닿는다. dict 직접 쓰기로 hook이 다음 틱에 본다.
             # 속도는 지우지 않는다 — 동결줄이 마지막 속도를 보여준다.
             # False 때 쓰면 좀비가 되살아나므로 True일 때만.
-            try:
+            with guard(Boundary.UI_SLOT, "controller._set_paused:146"):
                 _w = self.worker_dl
                 _st = getattr(_w, "_live_state", None)
                 if isinstance(_st, dict):
                     _st["paused"] = True
-            except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                pass
 
     def _set_skip(self, val: bool):
         if self.state.download.skip != val:
@@ -219,51 +216,41 @@ class MediaController(QObject):
 
     @staticmethod
     def _emit_bus_analyze_result(payload) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_result:222"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.AnalyzeResult(
                 payload=dict(payload or {})
             ))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 분석 결과를 막지 않음
-            pass
 
     @staticmethod
     def _emit_bus_analyze_error(error) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_error:233"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.AnalyzeError(error=error))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 오류 보고를 막지 않음
-            pass
 
     @staticmethod
     def _emit_bus_analyze_activity() -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_analyze_activity:242"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.AnalyzeActivity())
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 하트비트를 막지 않음
-            pass
 
     @staticmethod
     def _emit_bus_heal_started(component) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_heal_started:251"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.HealStarted(
                 component=str(component or "")))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
-            pass
 
     @staticmethod
     def _emit_bus_heal_finished() -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_heal_finished:261"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.HealFinished())
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패 무시
-            pass
 
     def _terminate_analyzer(self):
         """분석 워커 유기 — 협력 종료만, 대기·terminate 금지 (좀비 패턴).
@@ -286,16 +273,12 @@ class MediaController(QObject):
         # [P0] backfill 루프는 매 항목 전 중단 플래그를 본다.
         # requestInterruption은 미기동 스레드에 안 박히므로(실측)
         # 명시 플래그를 함께 세운다. 최대 지연 = probe 1회.
-        try:
+        with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:289"):
             w._canceled = True
-        except Exception:  # noqa: BLE001, S110 — 세팅 실패 무시
-            pass
         request = getattr(w, "requestInterruption", None)
         if callable(request):
-            try:
+            with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:295"):
                 request()
-            except Exception:  # noqa: BLE001, S110 — 요청 실패 무시
-                pass
         # 시그널 연결 해제
         if running:
             for sig in (w.result_ready, w.error_occurred, w.activity, w.finished):
@@ -303,19 +286,15 @@ class MediaController(QObject):
                     sig.disconnect()
                 except (TypeError, AttributeError):
                     pass
-        try:
+        with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:306"):
             quit_method = getattr(w, "quit", None)
             if callable(quit_method):
                 quit_method()
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
         with self._worker_ref_lock:
-            try:
+            with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:313"):
                 zombies = getattr(self, "_zombie_analyzers", None)
                 if zombies is not None and w not in zombies:
                     zombies.append(w)
-            except Exception:  # noqa: BLE001, S110 — 무시
-                pass
             if self.worker_analyze is w:
                 self.worker_analyze = None
         self._set_analyzing(False)
@@ -342,12 +321,10 @@ class MediaController(QObject):
         # [레이스] 워커 스레드에서 돈다 — 참조 교환은 락 안에서, 새 워커를
         # 지우지 않게 비교 후 제거한다 (compare-and-clear).
         with self._worker_ref_lock:
-            try:
+            with guard(Boundary.UI_SLOT, "controller._on_analyzer_finished:345"):
                 zombies = getattr(self, "_zombie_analyzers", None) or []
                 if sender is not None and sender in zombies:
                     zombies.remove(sender)
-            except Exception:  # noqa: BLE001, S110 — 무시
-                pass
             cur = self.worker_analyze
             if sender is None or (sender is cur and cur is not None):
                 self.worker_analyze = None
@@ -426,25 +403,21 @@ class MediaController(QObject):
             except Exception:  # noqa: BLE001 — 상태 조회 실패 시 정리 스킵
                 _old_alive = False
             if _old_alive:
-                try:
+                with guard(Boundary.UI_SLOT, "controller.spawn_worker:429"):
                     _old_state = getattr(old, "_live_state", None)
                     if isinstance(_old_state, dict):
                         _old_state["canceled"] = True
-                except Exception:  # noqa: BLE001, S110 — 플래그 실패 무시
-                    pass
                 for _sig_name, _slot_name in (
                     ("canceled_changed", "_on_canceled"),
                     ("skip_changed", "_on_skip"),
                     ("paused_changed", "_on_paused"),
                 ):
-                    try:
+                    with guard(Boundary.UI_SLOT, "controller.spawn_worker:440"):
                         _sig = getattr(self, _sig_name, None)
                         _slot = getattr(old, _slot_name, None)
                         if _sig is not None and _slot is not None:
                             _sig.disconnect(_slot)
-                    except Exception:  # noqa: BLE001, S110 — 미연결 해제 무시
-                        pass
-                try:
+                with guard(Boundary.UI_SLOT, "controller.spawn_worker:447"):
                     from minint.infra.os_platform import kill_tree
 
                     _old_ctx = getattr(old, "_ctx", None)
@@ -460,12 +433,8 @@ class MediaController(QObject):
                             kill_tree(_p)
                         except OSError:
                             pass
-                    try:
+                    with guard(Boundary.UI_SLOT, "controller.spawn_worker:463"):
                         old._live_proc = None
-                    except Exception:  # noqa: BLE001, S110 — 핸들 정리 실패 무시
-                        pass
-                except Exception:  # noqa: BLE001, S110 — 킬 실패 무시
-                    pass
         self._dl_gen = int(getattr(self, "_dl_gen", 0) or 0) + 1
         w = DownloadWorker(
             targets,
@@ -482,10 +451,8 @@ class MediaController(QObject):
             live_session_stats=live_session_stats,
         )
         # Qt Signal 직결 제거 — 버스 발행(_forward_finished 세대 판정)만 남김
-        try:
+        with guard(Boundary.UI_SLOT, "controller.spawn_worker:485"):
             w._gen = int(getattr(self, "_dl_gen", 0) or 0)
-        except Exception:  # noqa: BLE001, S110 — 세대 기록 실패 무시
-            pass
         w.finished_all.connect(lambda _s, _f: self._forward_finished(w, _s, _f))
         self.worker_dl = w
         w.start()
@@ -497,9 +464,9 @@ class MediaController(QObject):
         running을 끄고 입력창을 비우는 등 UI 상태를 오염시킨다 (실측).
         §68 좀비 침묵: 발행 자체를 막고 F12에만 남긴다.
         """
-        try:
+        with guard(Boundary.UI_SLOT, "controller._forward_finished:500"):
             if getattr(worker, "_gen", None) != getattr(self, "_dl_gen", None):
-                try:
+                with guard(Boundary.UI_SLOT, "controller._forward_finished:502"):
                     from minint.foundation.diagnostics.raw_log_handler import (
                         log_f12_net,
                     )
@@ -508,23 +475,17 @@ class MediaController(QObject):
                         f"[dl] stale worker finish ignored "
                         f"(gen {getattr(worker, '_gen', '?')})"
                     )
-                except Exception:  # noqa: BLE001, S110 — 진단 실패 무시
-                    pass
                 return
-        except Exception:  # noqa: BLE001, S110 — 판정 실패 시 발행(안전측)
-            pass
         self._emit_bus_download_finished(success_count, fail_count)
 
     @staticmethod
     def _emit_bus_download_finished(success_count, fail_count) -> None:
-        try:
+        with guard(Boundary.UI_SLOT, "controller._emit_bus_download_finished:520"):
             from minint.core import event_bus as _bus_mod
 
             _bus_mod.emit(_bus_mod.DownloadFinished(
                 success_count=int(success_count), fail_count=int(fail_count)
             ))
-        except Exception:  # noqa: BLE001, S110 — 버스 발행 실패가 완료 보고를 막지 않음
-            pass
 
     def begin_download(self):
         self._set_running(True)
@@ -571,14 +532,10 @@ class MediaController(QObject):
         if self.worker_dl and self.worker_dl.isRunning():
             self._set_canceled(True)
             self.worker_dl.wait(wait_ms)
-        try:
+        with guard(Boundary.UI_SLOT, "controller.shutdown:574"):
             for z in list(getattr(self, "_zombie_analyzers", None) or []):
-                try:
+                with guard(Boundary.UI_SLOT, "controller.shutdown:576"):
                     if z.isRunning():
                         z.wait(min(500, wait_ms))
-                except Exception:  # noqa: BLE001, S110 — 무시
-                    pass
-        except Exception:  # noqa: BLE001, S110 — 무시
-            pass
 
         # POT 서버 워커 정리는 POTCoordinator.cancel()이 담당 (MainWindow.closeEvent에서 호출)
