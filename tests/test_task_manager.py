@@ -29,7 +29,7 @@ class MockWorker(QObject):
         self.targets = targets
         self.cfg = cfg
         self._running = False
-        self._interrupted = False
+        self.interrupted = False
         self._live_state = {"canceled": False, "paused": False, "skip": False}
 
         if canceled_signal is not None:
@@ -39,14 +39,18 @@ class MockWorker(QObject):
         if skip_signal is not None:
             skip_signal.connect(self._on_skip)
 
+    @property
+    def state(self):
+        return self._live_state
+
     def _on_canceled(self, val: bool) -> None:
-        self._live_state["canceled"] = bool(val)
+        self.state["canceled"] = bool(val)
 
     def _on_paused(self, val: bool) -> None:
-        self._live_state["paused"] = bool(val)
+        self.state["paused"] = bool(val)
 
     def _on_skip(self, val: bool) -> None:
-        self._live_state["skip"] = bool(val)
+        self.state["skip"] = bool(val)
 
     def isRunning(self) -> bool:
         return self._running
@@ -55,7 +59,7 @@ class MockWorker(QObject):
         self._running = True
 
     def requestInterruption(self) -> None:
-        self._interrupted = True
+        self.interrupted = True
 
     def simulate_finish(self, success_count: int = 1, fail_count: int = 0) -> None:
         self._running = False
@@ -146,10 +150,10 @@ class TestTaskManagerIsolationAndAbort:
         assert tm.get_task("t0").state == TaskState.ABORTED
 
         # 격리성 검증: w0만 canceled이고 w1은 영향 없어야 함
-        assert w0._live_state["canceled"] is True
-        assert w0._interrupted is True
-        assert w1._live_state["canceled"] is False
-        assert w1._interrupted is False
+        assert w0.state["canceled"] is True
+        assert w0.interrupted is True
+        assert w1.state["canceled"] is False
+        assert w1.interrupted is False
         assert tm.get_task("t1").state == TaskState.DOWNLOADING
 
         # t0가 중단되면서 빈 슬롯에 대기열의 t2가 즉시 시작되어야 함
@@ -167,12 +171,12 @@ class TestTaskManagerIsolationAndAbort:
         tm.add_task(t1)
 
         assert tm.get_task("t1").state == TaskState.QUEUED
-        assert "t1" in tm._queue
+        assert "t1" in tm.queued_task_ids
 
         res = tm.abort_task("t1")
         assert res is True
         assert tm.get_task("t1").state == TaskState.ABORTED
-        assert "t1" not in tm._queue
+        assert "t1" not in tm.queued_task_ids
 
 
 class TestTaskManagerPauseResumeRetry:
@@ -200,7 +204,7 @@ class TestTaskManagerPauseResumeRetry:
         # t0 pause
         assert tm.pause_task("t0") is True
         assert tm.get_task("t0").state == TaskState.PAUSED
-        assert created_workers[0]._live_state["paused"] is True
+        assert created_workers[0].state["paused"] is True
 
         # t0가 pause되면서 슬롯이 양보되어 t1이 시작되어야 함
         assert tm.get_task("t1").state == TaskState.DOWNLOADING
@@ -302,7 +306,7 @@ class TestTaskManagerLifecycleAndCleanup:
         res = tm.remove_task("t0")
         assert res is True
         assert tm.get_task("t0") is None
-        assert created_workers[0]._live_state["canceled"] is True
+        assert created_workers[0].state["canceled"] is True
 
         # t0 제거로 슬롯이 비어서 t1이 기동되어야 함
         assert tm.running_count == 1
@@ -356,8 +360,8 @@ class TestTaskManagerLifecycleAndCleanup:
 
         assert tm.queued_count == 0
         assert tm.running_count == 0
-        assert created_workers[0]._live_state["canceled"] is True
-        assert created_workers[1]._live_state["canceled"] is True
+        assert created_workers[0].state["canceled"] is True
+        assert created_workers[1].state["canceled"] is True
         assert tm.get_task("t0").state == TaskState.ABORTED
         assert tm.get_task("t1").state == TaskState.ABORTED
 

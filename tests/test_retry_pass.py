@@ -43,7 +43,7 @@ class TestPromptFailover:
         batch, m1, m2 = _batch(win)
         seed_batch_card(win.console, batch, [m1, m2])
         qapp.processEvents()
-        win._render_concise(_log_fail_event("dl_task_m1"), False, True)
+        win.render_concise(_log_fail_event("dl_task_m1"), False, True)
         qapp.processEvents()
         assert m1.state == TaskState.FAILED
         assert m1.error_code == "bot check"
@@ -60,7 +60,7 @@ class TestPromptFailover:
         win.task_manager.add_task(t, auto_start=False)
         seed_task_card(win.console, t)
         qapp.processEvents()
-        win._render_concise(_log_fail_event("dl_task_t1", "network error"),
+        win.render_concise(_log_fail_event("dl_task_t1", "network error"),
                             False, True)
         qapp.processEvents()
         assert t.state == TaskState.FAILED

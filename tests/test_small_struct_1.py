@@ -107,4 +107,4 @@ def test_pot_status_is_enum():
     coord.report_deps(True, "deps ok")
     coord.report_upgrade(True, "", changed=0, failed=0)
     coord.report_pot(True, "weird-new-mode")
-    assert coord._ready_emitted is False, "미등록 모드가 READY를 열었다"
+    assert coord.ready_emitted is False, "미등록 모드가 READY를 열었다"

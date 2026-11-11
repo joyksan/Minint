@@ -22,6 +22,11 @@ class SpeedWindow:
         self._last_total = 0
         self._last_t = 0.0
 
+    @property
+    def last_total(self):
+        """마지막으로 관측한 누적 바이트."""
+        return self._last_total
+
     def reset(self):
         """윈도우 초기화 — 스트림 전환·타겟 전환 시 호출."""
         self._samples.clear()

@@ -89,6 +89,15 @@ class MediaController(QObject):
         # 워커 생성·종료 대기에는 걸지 않는다 (교착 방지).
         self._worker_ref_lock = threading.RLock()
 
+    @property
+    def zombie_analyzers(self) -> list:
+        """회수 대기 중인 분석 워커 — 공개 조회용."""
+        return list(self._zombie_analyzers)
+
+    @zombie_analyzers.setter
+    def zombie_analyzers(self, value: list) -> None:
+        self._zombie_analyzers = list(value)
+
     # ── 상태 읽기 전용 프로퍼티 ──
     @property
     def running(self) -> bool:
@@ -265,7 +274,7 @@ class MediaController(QObject):
         # requestInterruption은 미기동 스레드에 안 박히므로(실측)
         # 명시 플래그를 함께 세운다. 최대 지연 = probe 1회.
         with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:289"):
-            w._canceled = True
+            w.canceled = True
         request = getattr(w, "requestInterruption", None)
         if callable(request):
             with guard(Boundary.UI_SLOT, "controller._terminate_analyzer:295"):

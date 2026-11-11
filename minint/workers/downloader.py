@@ -145,6 +145,30 @@ class DownloadWorker(QThread):
         # live dict 공유 — 스냅샷 반환 금지 (위 참조).
         return self._live_state
 
+    @property
+    def task_id(self) -> str:
+        return str(getattr(self, "_task_id", "") or "")
+
+    @task_id.setter
+    def task_id(self, value: str) -> None:
+        self._task_id = str(value or "")
+
+    @property
+    def live_proc(self):
+        return self._live_proc
+
+    @live_proc.setter
+    def live_proc(self, value) -> None:
+        self._live_proc = value
+
+    @property
+    def ctx(self):
+        return self._ctx
+
+    @ctx.setter
+    def ctx(self, value) -> None:
+        self._ctx = value
+
     def _on_canceled(self, val: bool):
         self._canceled = val
         with guard(Boundary.NETWORK, "downloader._on_canceled:150"):

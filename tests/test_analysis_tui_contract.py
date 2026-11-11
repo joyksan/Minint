@@ -59,7 +59,7 @@ def test_retry_uses_normalized_link(qapp):
     )
     fake.analyze_coord = main_module.AnalyzeCoordinator(fake)
     err = log_error.AnalysisError(log_error.ErrorCode.BOT_CHECK, "x")
-    assert main_module.MainWindow._maybe_retry_analysis(fake, err) is True
+    assert main_module.MainWindow.maybe_retry_analysis(fake, err) is True
     assert "pp=" not in gs.pot_retry_url and "si=" not in gs.pot_retry_url
     assert "v=Rd78fHWs1j8" in gs.pot_retry_url
     assert seen.get("gate") is True
@@ -73,7 +73,7 @@ def test_bot_check_cardless_still_prints(qapp):
         win.base_anim_url = "https://www.youtube.com/watch?v=zzzz0000000"
         qapp.processEvents()
         before = win.console.view.model().rowCount()
-        win._render_concise(
+        win.render_concise(
             LogEvent(stage="DL", status="WARN", scope="YTDL",
                      msg="ANALYSIS ERROR: bot check - retry shortly (F12)",
                      is_continuation=True),
@@ -134,7 +134,7 @@ def test_poll_coexists_nm_with_secs(qapp):
         win.ctrl._set_analyzing(True)
         qapp.processEvents()
         # enrich 구조 틱 도착 (문자열 파싱 없이 필드로 보관).
-        win._render_concise(
+        win.render_concise(
             LogEvent(stage="ANAL", status="RUN", scope="YT",
                      msg="analyzing... · (2/3)",
                      component_id="analysis-progress", is_progress=True,
@@ -257,7 +257,7 @@ def test_invalid_url_spam_collapses_to_one_slot_line(qapp):
                           msg="invalid url (fix url)")
             ev.is_continuation = True
             ev.component_id = "analysis-error"
-            win._render_concise(ev, False, True)
+            win.render_concise(ev, False, True)
         qapp.processEvents()
         n = sum(1 for r in win.console.rows()
                 if r.component_id == "analysis-error")

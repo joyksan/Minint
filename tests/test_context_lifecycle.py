@@ -16,20 +16,20 @@ def test_next_target_emits_first_tick(monkeypatch):
     ctx.advance_target(1, "https://example.com/first")
     progress.emit_progress_tick(ctx, {"downloaded_bytes": 100})
     ctx.current_file = "old.mp4"
-    ctx._meta_logged = True
+    ctx.meta_logged = True
     ctx.add_error("retained batch error")
 
     clock.return_value = 102.0  # E-2: TUI 발행 1Hz — 0.1초 틱은 게이트됨
     ctx.advance_target(2, "https://example.com/second")
     assert ctx.current_file is None
-    assert ctx._meta_logged is False
-    assert ctx.speed_win._last_total == 0
+    assert ctx.meta_logged is False
+    assert ctx.speed_win.last_total == 0
     progress.emit_progress_tick(ctx, {"downloaded_bytes": 5})
 
     ticks = [call.args[1] for call in raw.call_args_list
              if len(call.args) > 1 and getattr(call.args[1], "status", "") == "RUN"]
     assert len(ticks) == 2
-    assert ctx.speed_win._last_total == 5
+    assert ctx.speed_win.last_total == 5
     assert ctx.errors == ["retained batch error"]
     assert ctx.total_count == 2
 
@@ -57,5 +57,5 @@ def test_expanded_count_reaches_each_target(monkeypatch, tmp_path):
     worker.run()
 
     assert observed == [(2, 1, urls[0]), (2, 2, urls[1])]
-    assert worker.total_count == worker._ctx.total_count == 2
+    assert worker.total_count == worker.ctx.total_count == 2
     assert finished == [(2, 0)]

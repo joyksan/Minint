@@ -137,6 +137,34 @@ class _CheckDoneFake:
         self._pot_prewarm_started = False
         self._deps_failed = []
 
+    @property
+    def startup_coord(self):
+        return self._startup_coord
+
+    @property
+    def stale_updates(self):
+        return self._stale_updates
+
+    @stale_updates.setter
+    def stale_updates(self, value):
+        self._stale_updates = value
+
+    @property
+    def pot_prewarm_started(self):
+        return self._pot_prewarm_started
+
+    @pot_prewarm_started.setter
+    def pot_prewarm_started(self, value):
+        self._pot_prewarm_started = value
+
+    @property
+    def deps_failed(self):
+        return self._deps_failed
+
+    @deps_failed.setter
+    def deps_failed(self, value):
+        self._deps_failed = value
+
     def _on_update_check_done(self, stale=None):
         return main_module.MainWindow._on_update_check_done(self, stale)
 
@@ -247,7 +275,7 @@ def test_pot_prewarm_starts_regardless_of_bgutil_status(monkeypatch):
     fake._pot_manager = SimpleNamespace(
         ensure_ready=lambda m: ensure_calls.append(m)
     )
-    fake._pot_prewarm_started = False
+    fake.pot_prewarm_started = False
 
     fake._on_update_check_done()
 
@@ -255,7 +283,7 @@ def test_pot_prewarm_starts_regardless_of_bgutil_status(monkeypatch):
         f"prewarm이 시작되지 않았다: {ensure_calls} — pot_ready가 False로 "
         f"고정되어 READY 게이트가 닫힌다"
     )
-    assert fake._pot_prewarm_started is True
+    assert fake.pot_prewarm_started is True
 
 
 def test_pot_prewarm_not_started_twice(monkeypatch):
@@ -266,7 +294,7 @@ def test_pot_prewarm_not_started_twice(monkeypatch):
     fake._pot_manager = SimpleNamespace(
         ensure_ready=lambda m: ensure_calls.append(m)
     )
-    fake._pot_prewarm_started = False
+    fake.pot_prewarm_started = False
 
     fake._on_update_check_done()
     fake._on_update_check_done()
@@ -282,23 +310,23 @@ def test_check_done_defers_gate_when_stale(monkeypatch):
     """
     fake = _CheckDoneFake()
     fake._on_update_check_done([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
-    assert fake._startup_coord.report_deps.call_count == 1
-    ok_arg, msg_arg = fake._startup_coord.report_deps.call_args[0]
+    assert fake.startup_coord.report_deps.call_count == 1
+    ok_arg, msg_arg = fake.startup_coord.report_deps.call_args[0]
     assert ok_arg is True
     # stale 유무와 무관하게 동일 문구를 쓴다 (사용자에게 갱신 대기감을 주지 않는다)
     assert msg_arg == "deps ok"
     # 수급이 시작되기 전 결론(READY)을 내지 않는다
-    assert fake._startup_coord.report_upgrade.call_count == 0
-    assert fake._stale_updates is True
+    assert fake.startup_coord.report_upgrade.call_count == 0
+    assert fake.stale_updates is True
 
 
 def test_stale_found_starts_upgrade_worker(monkeypatch):
     """[Perf] PyPI 조회가 stale을 찾으면 수급 워커를 시작한다 (게이트 열린 뒤)."""
     fake = _CheckDoneFake()
     fake._on_stale_found([("ytdlp", "yt-dlp", "2026.8.1", "2026.8.19")])
-    assert fake._stale_updates is True
+    assert fake.stale_updates is True
     # 게이트는 stale_found에서 다시 열지 않는다 (이미 열려 있음)
-    assert fake._startup_coord.report_deps.call_count == 0
+    assert fake.startup_coord.report_deps.call_count == 0
 
 
 def test_stale_found_ignores_not_installed(monkeypatch):
@@ -306,7 +334,7 @@ def test_stale_found_ignores_not_installed(monkeypatch):
     fake = _CheckDoneFake()
     fake._on_stale_found([("ytdlp", "yt-dlp", "not installed", "2026.8.19")])
     # 갱신 대상이 없으면 상태를 바꾸지 않는다 (게이트는 이미 열려 있으므로 무의미)
-    assert fake._stale_updates is None
+    assert fake.stale_updates is None
     assert fake.logs == []
 
 
@@ -314,14 +342,14 @@ def test_stale_found_empty_is_noop(monkeypatch):
     """[Perf] stale이 없으면 아무 것도 하지 않는다 (정상 경로)."""
     fake = _CheckDoneFake()
     fake._on_stale_found([])
-    assert fake._stale_updates is None
+    assert fake.stale_updates is None
     assert fake.logs == []
 
 
 def test_check_done_reports_deps_true_when_clean(monkeypatch):
     fake = _CheckDoneFake()
     fake._on_update_check_done([])
-    ok_arg, msg_arg = fake._startup_coord.report_deps.call_args[0]
+    ok_arg, msg_arg = fake.startup_coord.report_deps.call_args[0]
     assert (ok_arg, msg_arg) == (True, "deps ok")
     # [v3.8.1] 폴백 타이머 제거 — work_tick 슬롯에 defer_fallback_timer 없음
     assert not hasattr(fake, "defer_fallback_timer")
@@ -335,14 +363,14 @@ def test_deps_failure_does_not_report_before_repair_starts(monkeypatch):
     (`update failed` → `restoring` → `restored` 순서 역전).
     """
     fake = _CheckDoneFake()
-    fake._deps_failed = ["ffmpeg"]
+    fake.deps_failed = ["ffmpeg"]
     fake._dependency_orchestrator = SimpleNamespace(begin_repair=lambda _state: True)
 
     fake._on_update_check_done([])
 
-    assert fake._startup_coord.report_deps.call_args[0][0] is False
-    assert fake._startup_coord.start_repair_provisioning.call_count == 1
-    assert fake._startup_coord.report_upgrade.call_count == 0
+    assert fake.startup_coord.report_deps.call_args[0][0] is False
+    assert fake.startup_coord.start_repair_provisioning.call_count == 1
+    assert fake.startup_coord.report_upgrade.call_count == 0
 
 
 def test_deps_failure_without_repair_reports_failure(monkeypatch):
@@ -352,14 +380,14 @@ def test_deps_failure_without_repair_reports_failure(monkeypatch):
     FAIL도 영영 나오지 않는다.
     """
     fake = _CheckDoneFake()
-    fake._deps_failed = ["ffmpeg"]
+    fake.deps_failed = ["ffmpeg"]
     fake._dependency_orchestrator = SimpleNamespace(begin_repair=lambda _state: False)
 
     fake._on_update_check_done([])
 
-    assert fake._startup_coord.start_repair_provisioning.call_count == 0
-    assert fake._startup_coord.report_upgrade.call_count == 1
-    assert fake._startup_coord.report_upgrade.call_args[0][0] is False
+    assert fake.startup_coord.start_repair_provisioning.call_count == 0
+    assert fake.startup_coord.report_upgrade.call_count == 1
+    assert fake.startup_coord.report_upgrade.call_args[0][0] is False
 
 
 # ── P2: 워커 크래시 종료 시그널 분기 ─────────────────────────────────
@@ -521,6 +549,34 @@ class _GateFake:
         self._gate_watchdog_active = pot_busy  # pot_busy일 때 게이트 활성화
         self.analyze_coord = main_module.AnalyzeCoordinator(self)
 
+    @property
+    def startup_coord(self):
+        return self._startup_coord
+
+    @property
+    def deps_failed(self):
+        return self._deps_failed
+
+    @deps_failed.setter
+    def deps_failed(self, value):
+        self._deps_failed = value
+
+    @property
+    def pot_retry_pending(self):
+        return self._pot_retry_pending
+
+    @pot_retry_pending.setter
+    def pot_retry_pending(self, value):
+        self._pot_retry_pending = value
+
+    @property
+    def pot_retry_done(self):
+        return self._pot_retry_done
+
+    @pot_retry_done.setter
+    def pot_retry_done(self, value):
+        self._pot_retry_done = value
+
     # ── legacy 플래그 직접 속성 (property 제거 — RecursionError 방지) ──────────
     _gate_watchdog_active: bool = False
     _pot_retry_pending: bool = False
@@ -541,8 +597,8 @@ class _GateFake:
     def _log_gate_pending(self, reason):
         return main_module.MainWindow._log_gate_pending(self, reason)
 
-    def _maybe_retry_analysis(self, err_msg):
-        result = main_module.MainWindow._maybe_retry_analysis(self, err_msg)
+    def maybe_retry_analysis(self, err_msg):
+        result = main_module.MainWindow.maybe_retry_analysis(self, err_msg)
         # Sync ProvisioningState back to local attributes for test assertions
         gs = self._ensure_gate_state()
         self._pot_retry_pending = gs.pot_retry_pending
@@ -594,7 +650,7 @@ def test_deps_fail_promoted_to_gate(monkeypatch):
     monkeypatch.setattr(raw_log, "raw", lambda *a, **k: None)  # 전역 버스 오염 격리
     fake = _GateFake()
     main_module.MainWindow._on_deps_failed(fake, ["ytdlp"])
-    assert fake._deps_failed == ["ytdlp"]
+    assert fake.deps_failed == ["ytdlp"]
     # 수집된 FAIL 목록이 report_deps(False) 승격의 근거가 된다(_on_update_check_done).
 
 
@@ -670,12 +726,12 @@ def test_bot_retry_schedules_once_and_blocks_loop(monkeypatch):
 
     monkeypatch.setattr(raw_log, "raw", lambda *a, **k: None)
     fake = _GateFake(pot_ready=False)
-    first = fake._maybe_retry_analysis("Sign in to confirm you're not a bot")
-    second = fake._maybe_retry_analysis("Sign in to confirm you're not a bot")
+    first = fake.maybe_retry_analysis("Sign in to confirm you're not a bot")
+    second = fake.maybe_retry_analysis("Sign in to confirm you're not a bot")
     assert (first, second) == (True, False)
     assert fake.ensure_ready_calls == [("gate",)]
-    assert fake._pot_retry_pending is True
-    assert fake._pot_retry_done == {"https://youtu.be/abcDEFghijk"}
+    assert fake.pot_retry_pending is True
+    assert fake.pot_retry_done == {"https://youtu.be/abcDEFghijk"}
 
 # ── READY 게이트 진리표 (Strict Serial Gateway) ──────────────────
 # can_emit_ready() = deps_ok ∧ pot_ready ∧ upgrade_done

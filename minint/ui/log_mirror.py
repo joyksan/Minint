@@ -230,14 +230,14 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
     else:
         stamped = stamp_lines(msg)
 
-    buf = getattr(self, "_full_log_buf", None)
+    buf = getattr(self, "full_log_buf", None)
     if buf is None:
         # 테스트 대역 등 버퍼 미보유 호출자: 다이얼로그 미러 경로로 폴백.
         _mirror_to_window_only(self, stamped, is_status, component_id, raw_msg=msg)
         return
     if not isinstance(buf, deque):
         buf = deque(buf, maxlen=4096)
-        self._full_log_buf = buf
+        self.full_log_buf = buf
 
     # [F12 append-only] 창고는 덮어쓰지 않는다 — 상태줄 제자리 교체가
     # 찍힌 줄을 지웠다 (실측: analyzing...가 분석 카드 결과줄을 먹음).
@@ -247,7 +247,7 @@ def mirror_full_log(self, line, is_status=False, component_id: str | None = None
     win = getattr(self, "verbose_win", None)
     win_visible = win is not None and win.isVisible()
     if win_visible:
-        self._full_log_win_n = len(buf)
+        self.full_log_win_n = len(buf)
         try:
             win.append(stamped, is_status, component_id)
         except (AttributeError, RuntimeError, TypeError):

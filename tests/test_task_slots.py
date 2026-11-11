@@ -3,7 +3,7 @@
 
 - task_id가 있는 ctx는 `dl_task_{id}` / `batch_task_{id}` (epoch 무관).
 - task_id가 없으면 기존 epoch 동작 100% 유지 (단일 구 경로 호환).
-- DownloadWorker.extract()는 worker._task_id를 ctx로 운반한다.
+- DownloadWorker.extract()는 worker.task_id를 ctx로 운반한다.
 - "info" 역할은 LOG_COLOR_INFO로 투영된다 (카드 버튼·상태 텍스트용).
 """
 from __future__ import annotations
@@ -225,7 +225,7 @@ class TestManagerStampsTaskId:
         task = DownloadTask(url="https://youtu.be/abc", task_id="task_ab12cd34")
         tm.add_task(task)
         worker = tm._workers["task_ab12cd34"]
-        assert worker._task_id == "task_ab12cd34"
+        assert worker.task_id == "task_ab12cd34"
 
 
 class TestInfoRole:

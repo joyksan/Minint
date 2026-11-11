@@ -54,7 +54,7 @@ class TestTickPreservesPick:
         tick = LogEvent(msg="downloading...", pct=55.0, speed="3.0M/s",
                         is_progress=True)
         tick.component_id = "dl_task_m1"
-        assert win._render_concise(tick, False, False) is None
+        assert win.render_concise(tick, False, False) is None
         qapp.processEvents()
 
         assert call_view(win, '_batch_pick_open', batch.batch_id) is True
@@ -72,7 +72,7 @@ class TestTickPreservesPick:
         qapp.processEvents()
         ev = LogEvent(stage="DL", status="DONE", scope="YT", msg="done",
                       is_progress=False, component_id="dl_task_m1")
-        assert win._render_concise(ev, False, False) is None
+        assert win.render_concise(ev, False, False) is None
         qapp.processEvents()
         assert m1.state == TaskState.FINISHED
         l4 = next(

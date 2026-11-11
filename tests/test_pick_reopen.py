@@ -32,11 +32,11 @@ def test_reopen_after_cancel(qapp):
     win = _window(qapp)
     _with_analysis(win)
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(win, "_format_picker_controller", None) is not None
+    assert getattr(win, "format_picker_controller", None) is not None
     call_view(win, '_on_format_cancelled')
-    assert getattr(win, "_format_picker_controller", None) is None
+    assert getattr(win, "format_picker_controller", None) is None
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(win, "_format_picker_controller", None) is not None
+    assert getattr(win, "format_picker_controller", None) is not None
 
 
 def test_reopen_after_confirm(qapp, monkeypatch):
@@ -44,12 +44,12 @@ def test_reopen_after_confirm(qapp, monkeypatch):
     _with_analysis(win)
     monkeypatch.setattr(win.download_coord, "_start_download", lambda *a, **k: None)
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    ctrl = getattr(win, "_format_picker_controller", None)
+    ctrl = getattr(win, "format_picker_controller", None)
     assert ctrl is not None
     ctrl.on_enter()
-    assert getattr(win, "_format_picker_controller", None) is None
+    assert getattr(win, "format_picker_controller", None) is None
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(win, "_format_picker_controller", None) is not None
+    assert getattr(win, "format_picker_controller", None) is not None
 
 
 def test_preflight_failure_leaves_no_pending(qapp, monkeypatch):

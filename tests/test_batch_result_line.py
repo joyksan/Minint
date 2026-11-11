@@ -517,15 +517,15 @@ def test_hook_marks_seen_any(monkeypatch):
         cfg={"download_path": "/tmp"},
         state={"canceled": False, "skip": False},
     )
-    assert ctx._hook_seen_any is False
+    assert ctx.hook_seen_any is False
     seen = []
     monkeypatch.setattr(
         pe.raw_log, "raw", lambda tag, ev, **k: seen.append((ev, k)))
     # yt-dlp nooverwrites 파트 스킵 실측형 (downloaded_bytes 키 없음).
     pe.hook(ctx, {"status": "finished", "filename": "/tmp/a.mp4",
                   "total_bytes": 100})
-    assert ctx._hook_seen_any is True
-    assert ctx._hook_skip_file == "/tmp/a.mp4"
+    assert ctx.hook_seen_any is True
+    assert ctx.hook_skip_file == "/tmp/a.mp4"
 
 
 def test_merge_level_skip_without_hooks(monkeypatch, tmp_path):

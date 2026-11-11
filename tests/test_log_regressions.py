@@ -57,7 +57,7 @@ def test_full_log_buffer_is_bounded(win):
     for index in range(4097):
         mirror_full_log(win, f"line-{index}", stamped=True)
 
-    buf = win._full_log_buf
+    buf = win.full_log_buf
     assert buf.maxlen == 4096
     assert len(buf) == 4096
     assert buf[0] == "line-1"

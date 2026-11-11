@@ -111,6 +111,18 @@ class TaskManager(QObject):
         return len(self._queue)
 
     @property
+    def queued_task_ids(self) -> list[str]:
+        return list(self._queue)
+
+    @property
+    def workers(self) -> dict[str, Any]:
+        return dict(self._workers)
+
+    @property
+    def batches(self) -> dict[str, BatchGroup]:
+        return dict(self._batches)
+
+    @property
     def total_count(self) -> int:
         return len(self._tasks)
 
@@ -672,7 +684,7 @@ class TaskManager(QObject):
             skip_signal=bridge.skip_changed,
             paused_signal=bridge.paused_changed,
         )
-        worker._task_id = task.task_id
+        worker.task_id = task.task_id
 
         def _finished_handler(s: int, f: int, tid: str = task.task_id) -> None:
             self._on_worker_finished(tid, s, f)

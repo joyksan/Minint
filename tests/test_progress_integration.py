@@ -317,7 +317,7 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
     class FakeMainWindow:
         from collections import deque
         from typing import ClassVar
-        _full_log_buf: ClassVar = deque(maxlen=4096)
+        full_log_buf: ClassVar = deque(maxlen=4096)
 
     FakeMainWindow._mirror_full_log = MainWindow._mirror_full_log
 
@@ -334,8 +334,8 @@ def test_f12_buffer_snapshot_replaces_progress_ticks():
             m, ev.msg, is_status=True, component_id="deps_ffmpeg"
         )
 
-    assert len(m._full_log_buf) == 4
-    assert "100%" in m._full_log_buf[-1]
+    assert len(m.full_log_buf) == 4
+    assert "100%" in m.full_log_buf[-1]
 
     # F12 창이 보일 때 진행 메시지도 그대로 전달된다.
     win = FakeWin()
@@ -356,7 +356,7 @@ def test_f12_archive_keeps_status_followed_lines():
     class FakeMainWindow:
         from collections import deque
         from typing import ClassVar
-        _full_log_buf: ClassVar = deque(maxlen=4096)
+        full_log_buf: ClassVar = deque(maxlen=4096)
 
     FakeMainWindow._mirror_full_log = MainWindow._mirror_full_log
 
@@ -369,7 +369,7 @@ def test_f12_archive_keeps_status_followed_lines():
     ]
     for msg, st, cid in seq:
         FakeMainWindow._mirror_full_log(m, msg, is_status=st, component_id=cid)
-    bodies = [b.split("] ", 1)[-1] for b in m._full_log_buf]
+    bodies = [b.split("] ", 1)[-1] for b in m.full_log_buf]
     assert bodies == [s[0] for s in seq]
 
 

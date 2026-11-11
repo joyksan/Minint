@@ -74,7 +74,7 @@ class TestDoneAbsorb:
         assert pos == 1
         ev = LogEvent(stage="DL", status="DONE", scope="YT", msg="done",
                       is_progress=False, component_id="dl_task_m1")
-        assert win._render_concise(ev, False, False) is None
+        assert win.render_concise(ev, False, False) is None
         qapp.processEvents()
         assert m1.state == TaskState.FINISHED
         assert m1.progress_pct == 100.0

@@ -110,7 +110,7 @@ class TestZombieTick:
         qapp.processEvents()
         try:
             win.ctrl._set_analyzing(True)
-            win._render_concise(self._tick("(8/9)"), True, False)
+            win.render_concise(self._tick("(8/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
@@ -121,7 +121,7 @@ class TestZombieTick:
             qapp.processEvents()
             assert "8/9" not in "\n".join(win.console.text_lines())
             # 결과보다 늦게 도착한 좀비 틱 — 부활 금지.
-            win._render_concise(self._tick("(9/9)"), True, False)
+            win.render_concise(self._tick("(9/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
@@ -138,7 +138,7 @@ class TestZombieTick:
         qapp.processEvents()
         try:
             win.ctrl._set_analyzing(True)
-            win._render_concise(self._tick("(3/9)"), True, False)
+            win.render_concise(self._tick("(3/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
@@ -185,7 +185,7 @@ class TestPickStatusCleanup:
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
-            win._render_concise(self._tick("(3/9)"), True, False)
+            win.render_concise(self._tick("(3/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()

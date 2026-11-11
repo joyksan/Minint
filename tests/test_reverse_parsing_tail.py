@@ -58,7 +58,7 @@ def test_stamped_flag_plumbing():
     got = {}
 
     class T:
-        _full_log_buf = None
+        full_log_buf = None
         verbose_win = None
 
         def _mirror_full_log(self, line, is_status=False):

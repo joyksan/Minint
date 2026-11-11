@@ -105,7 +105,7 @@ def _fake_win(view, console, task: DownloadTask, calls: list):
         task_manager=tm,
         _on_card_action_requested=lambda a, tid: calls.append((a, tid)),
     )
-    view.task_click_handler = lambda pos: MainWindow._on_task_card_click(fake, pos)
+    view.task_click_handler = lambda pos: MainWindow.on_task_card_click(fake, pos)
     return fake
 
 
@@ -185,7 +185,7 @@ class TestClickChain:
             _zones = _bz(task.state)
             _off = next(s for a, s, _e in _zones if a == "options")
             _pos = _pos_in_zone(view, row, _off, _off + 1)
-            consumed = MainWindow._on_task_card_click(fake, _pos)
+            consumed = MainWindow.on_task_card_click(fake, _pos)
             assert consumed is True
             assert calls == []
         finally:
@@ -227,7 +227,7 @@ class TestBatchClickChain:
                 task_manager=tm, console=_console,
                 _on_batch_action=lambda a, bid: calls.append((a, bid)),
             )
-            view.task_click_handler = lambda pos: MainWindow._on_task_card_click(
+            view.task_click_handler = lambda pos: MainWindow.on_task_card_click(
                 fake, pos
             )
             _bl = render_batch_card(batch, members)
@@ -256,7 +256,7 @@ class TestBatchClickChain:
                 task_manager=tm, console=_console,
                 _on_batch_action=lambda a, bid: calls.append((a, bid)),
             )
-            view.task_click_handler = lambda pos: MainWindow._on_task_card_click(
+            view.task_click_handler = lambda pos: MainWindow.on_task_card_click(
                 fake, pos
             )
             from minint.ui.task_card_batch import batch_button_zones as _bbz

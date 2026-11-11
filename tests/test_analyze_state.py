@@ -141,8 +141,8 @@ class _FakeMain:
     def on_analyze_error(self, err_msg):
         main_module.MainWindow.on_analyze_error(self, err_msg)
 
-    def _maybe_retry_analysis(self, err_msg):
-        return main_module.MainWindow._maybe_retry_analysis(self, err_msg)
+    def maybe_retry_analysis(self, err_msg):
+        return main_module.MainWindow.maybe_retry_analysis(self, err_msg)
 
     def toggle_download(self):
         call_view(self, 'toggle_download')
@@ -357,7 +357,7 @@ def test_refresh_skips_foreign_generation():
     m.state.analysis.pick_requested = True
     m.ctrl._set_analyzing(True)
     m.on_analyze_success(_pick_data())
-    ctrl = m._format_picker_controller
+    ctrl = m.format_picker_controller
     assert ctrl is not None
     old_seq = getattr(ctrl, "_data_seq", 0)
 
@@ -379,7 +379,7 @@ def test_open_table_rebuilds_on_newer_generation():
     m.state.analysis.pick_requested = True
     m.ctrl._set_analyzing(True)
     m.on_analyze_success(_pick_data())
-    ctrl = m._format_picker_controller
+    ctrl = m.format_picker_controller
     assert [r.id for r in ctrl.video_rows] == ["137"]
 
     m.ctrl._set_analyzing(True)
@@ -406,7 +406,7 @@ def test_cache_hit_skipped_while_new_analysis_running(monkeypatch):
         m.ctrl, "spawn_analyzer", lambda *a, **k: spawns.append((a, k))
     )
     call_view(m, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(m, "_format_picker_controller", None) is None
+    assert getattr(m, "format_picker_controller", None) is None
     assert len(spawns) == 1
     assert spawns[0][1].get("deep", False) is False
 
@@ -494,7 +494,7 @@ def test_terminate_abandons_without_wait_or_terminate():
     ctrl = MediaController.__new__(MediaController)
     ctrl.state = AppState()
     ctrl.state.analysis.analyzing = True
-    ctrl._zombie_analyzers = []
+    ctrl.zombie_analyzers = []
     import threading as _th
 
     ctrl._worker_ref_lock = _th.RLock()
@@ -509,10 +509,10 @@ def test_terminate_abandons_without_wait_or_terminate():
         sig.disconnect = Mock()
     ctrl.worker_analyze = w
     MediaController._terminate_analyzer(ctrl)
-    assert w._canceled is True
+    assert w.canceled is True
     assert w.wait.called is False
     assert ctrl.worker_analyze is None
-    assert ctrl._zombie_analyzers == [w]
+    assert ctrl.zombie_analyzers == [w]
 
 
 def test_zombie_finish_does_not_clear_new_worker():
@@ -524,14 +524,14 @@ def test_zombie_finish_does_not_clear_new_worker():
     ctrl = MediaController.__new__(MediaController)
     ctrl.state = AppState()
     zombie, current = SimpleNamespace(), SimpleNamespace()
-    ctrl._zombie_analyzers = [zombie]
+    ctrl.zombie_analyzers = [zombie]
     import threading as _th
 
     ctrl._worker_ref_lock = _th.RLock()
     ctrl.worker_analyze = current
     ctrl.sender = lambda: zombie
     MediaController._on_analyzer_finished(ctrl)
-    assert ctrl._zombie_analyzers == []
+    assert ctrl.zombie_analyzers == []
     assert ctrl.worker_analyze is current
 
 

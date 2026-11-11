@@ -213,7 +213,7 @@ def test_batch_bars_render_once_each_in_document(qapp):
                 if (r.component_id or "").startswith("dl_progress")]
 
     def _tick(win, cid, msg):
-        win._render_concise(
+        win.render_concise(
             LogEvent(stage="DL", status="RUN", scope="YT", msg=msg,
                      component_id=cid, is_progress=True))
 

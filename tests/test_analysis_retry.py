@@ -16,7 +16,7 @@ bot-block 판정에 없어 마지막 폴백까지 도달하지도 못했다.
 5. "No video formats found" / "Requested format is not available"는
    봇 차단/포맷 상실 판정(다운로드 POT 승격) 대상이다.
 6. [개정] 회전이 없으므로 '마지막 후보까지 회전' 계약은 소멸 — 분석은
-   단일 auto 호출 1회이며, 실패 시 뷰의 POT 재시도(_maybe_retry_analysis)가
+   단일 auto 호출 1회이며, 실패 시 뷰의 POT 재시도(maybe_retry_analysis)가
    후속한다.
 """
 import copy

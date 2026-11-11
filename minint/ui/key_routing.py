@@ -51,7 +51,7 @@ class MainWindowKeysMixin:
 
             if QApplication.activeModalWidget() is None:
                 is_entry = isinstance(
-                    getattr(self, "_format_picker_controller", None),
+                    getattr(self, "format_picker_controller", None),
                     EntryPickerController)
                 # ENTRY는 전용 핸들러 (Space 전체토글 포함), 포맷은 기존 핸들러.
                 handler = (
@@ -99,7 +99,7 @@ class MainWindowKeysMixin:
         # PICKING 상태에서 포맷 선택 컨트롤러로 키 라우팅
         state = self.get_current_app_state()
         if state == AppPhase.PICKING:
-            ctrl = getattr(self, "_format_picker_controller", None)
+            ctrl = getattr(self, "format_picker_controller", None)
             if ctrl is not None:
                 if key == Qt.Key.Key_Tab:
                     # Shift+Tab은 Backtab으로 처리
@@ -147,7 +147,7 @@ class MainWindowKeysMixin:
             # [v3.8.1 · T-C13] deps 실패 상태에서 ENTER = 재시도(수급).
             # 기동 중이든 런타임이든 같다 — 실패 문구가 "press ENTER to retry"를
             # 말하므로 그 ENTER가 실제로 수급을 다시 돌려야 한다.
-            if self._startup_coord._state.deps_error_msg:
+            if self._startup_coord.state.deps_error_msg:
                 self._retry_deps()
                 event.accept()
                 return

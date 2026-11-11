@@ -81,11 +81,11 @@ def test_coordinator_receives_bus_reports_without_mainwindow(_qt):
 
     # UpdateWorker 경로 — stale 있으면 업그레이드 대기 상태로 deps 통과
     bus.emit_sync(DepsChecked(stale=("ffmpeg",), env_summary=""))
-    assert coord._state.deps_ok is True
+    assert coord.state.deps_ok is True
 
     # POT 경로 — prewarm 완료 보고
     bus.emit_sync(PotFinished(ok=True, msg="staged", env_summary=""))
-    assert coord._state.pot_ready is True
+    assert coord.state.pot_ready is True
 
     # 누락 WARN 경로 — 이름만 오면 Coordinator가 문구를 만든다
     bus.emit_sync(event_bus.DepsMissing(names=("ffmpeg",)))
@@ -100,7 +100,7 @@ def test_coordinator_bus_upgrade_done_opens_gate(_qt):
     coord = StartupCoordinator(POTCoordinator(), None)
     coord.subscribe_bus(bus)
     bus.emit_sync(event_bus.UpgradeDone(ok=True, summary="1 ok"))
-    assert coord._state.upgrade_done is True
+    assert coord.state.upgrade_done is True
 
 
 def test_download_finished_bus_carries_counts(_qt):

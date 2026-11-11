@@ -140,7 +140,7 @@ class TestTaskListsOpenWithoutSpawn:
             qapp.processEvents()
             assert spawned == []
             assert isinstance(
-                win._format_picker_controller, FormatPickerController
+                win.format_picker_controller, FormatPickerController
             )
         finally:
             call_view(win, '_close_pick')
@@ -274,7 +274,7 @@ class TestPlaylistCard:
         batch = batches[0]
         assert batch.kind == "playlist"
         assert len(batch.entries) == 2
-        assert getattr(win, "_format_picker_controller", None) is None
+        assert getattr(win, "format_picker_controller", None) is None
         text = "\n".join(win.console.text_lines())
         assert "PL Title" in text
         assert "analyzing" not in text
@@ -306,14 +306,14 @@ class TestPlaylistCard:
         self._analyze(win, url)
         call_view(win, '_show_pick_menu', {'variants': variants_from_lists([{'format_id': '401'}], [{'format_id': '251'}])})
         qapp.processEvents()
-        first = win._format_picker_controller
+        first = win.format_picker_controller
         assert isinstance(first, FormatPickerController)
         try:
             win.on_analyze_success(self._pl_data())
             qapp.processEvents()
-            assert win._format_picker_controller is first
+            assert win.format_picker_controller is first
             assert not isinstance(
-                win._format_picker_controller, EntryPickerController
+                win.format_picker_controller, EntryPickerController
             )
         finally:
             call_view(win, '_close_pick')
@@ -325,7 +325,7 @@ class TestPlaylistCard:
         try:
             win.on_analyze_success(self._pl_data())
             qapp.processEvents()
-            assert getattr(win, "_format_picker_controller", None) is None
+            assert getattr(win, "format_picker_controller", None) is None
         finally:
             win.ctrl.end_download()
 
@@ -347,7 +347,7 @@ class TestPlaylistCard:
             win._on_batch_action("select", batch.batch_id)
             qapp.processEvents()
             assert isinstance(
-                win._format_picker_controller, EntryPickerController
+                win.format_picker_controller, EntryPickerController
             )
             assert "V1" in "\n".join(win.console.text_lines())
         finally:
@@ -505,7 +505,7 @@ class TestPickTargetsSurviveOpen:
             call_view(win, '_start_pick_flow', ta.url)
             qapp.processEvents()
             assert win.state.analysis.pick_targets == [ta.url]
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             assert ctrl._anchor_component_id == card_line_id(ta.task_id, 4)
             doc = "\n".join(win.console.text_lines())
             ia = doc.index("S | X")
@@ -520,7 +520,7 @@ class TestPickTargetsSurviveOpen:
         try:
             call_view(win, '_start_pick_flow', ta.url)
             qapp.processEvents()
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             ctrl.video_index = 1
             ctrl.sync_selection()
             call_view(win, '_refresh_pick_spec')
@@ -621,10 +621,10 @@ class TestXRemovesCard:
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            assert win._format_picker_controller is not None
+            assert win.format_picker_controller is not None
             win._on_batch_action("abort", bid)
             qapp.processEvents()
-            assert win._format_picker_controller is None
+            assert win.format_picker_controller is None
             assert win.task_manager.get_batch(bid) is None
         finally:
             call_view(win, '_close_pick')
@@ -657,7 +657,7 @@ class TestSkipAbsorb:
             stage="DL", status="SKIP", scope="YT", msg="skip (member-only)",
             component_id="dl_task_m1",
         )
-        win._render_concise(ev, False, False)
+        win.render_concise(ev, False, False)
         qapp.processEvents()
         t = win.task_manager.get_task("m1")
         assert t.state == TaskState.FINISHED
@@ -708,7 +708,7 @@ class TestNestedConfirm:
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             assert len(ctrl._entries) == 2
             # P2 해제 후 Enter.
             ctrl.toggle_index(1)
@@ -735,7 +735,7 @@ class TestNestedConfirm:
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             assert ctrl.checked == {0}
         finally:
             call_view(win, '_close_pick')
@@ -756,7 +756,7 @@ class TestNestedConfirm:
             qapp.processEvents()
             # 확정 사이 재분석이 전개표를 비워도 표 출처로 펼친다.
             win.state.analysis.extracted = {"info": {}, "expanded": {}}
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             ctrl.toggle_index(1)
             ctrl.on_enter()
             qapp.processEvents()
@@ -791,12 +791,12 @@ class TestSavToggle:
             win._on_batch_action("select", bid)
             qapp.processEvents()
             assert "S | X" in "\n".join(win.console.text_lines())
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             ctrl.toggle_index(1)
             # S 클릭 = 저장 확정.
             win._on_batch_action("save", bid)
             qapp.processEvents()
-            assert win._format_picker_controller is None
+            assert win.format_picker_controller is None
             assert batch.selected == [url1]
             text = "\n".join(win.console.text_lines())
             assert "E | X" in text
@@ -940,7 +940,7 @@ class TestOrphanSweep:
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            win._format_picker_controller.on_enter()
+            win.format_picker_controller.on_enter()
             qapp.processEvents()
             # 레거시 확정 피드백줄 삭제 — 카드 L2만 말한다.
             text = "\n".join(win.console.text_lines())
@@ -964,12 +964,12 @@ class TestOrphanSweep:
             win.base_anim_url = t.url
             win._on_card_action_requested("options", t.task_id)
             qapp.processEvents()
-            assert win._format_picker_controller is not None
+            assert win.format_picker_controller is not None
             assert "401" in "\n".join(win.console.text_lines())
             t.state = TaskState.READY
             win._on_card_action_requested("abort", t.task_id)
             qapp.processEvents()
-            assert win._format_picker_controller is None
+            assert win.format_picker_controller is None
             text = "\n".join(win.console.text_lines())
             assert "FMTGONE" not in text
             assert "401" not in text
@@ -990,7 +990,7 @@ class TestOrphanSweep:
         win.ctrl._set_analyzing(True)
         qapp.processEvents()
         try:
-            win._render_concise(self._tick("(3/9)"), True, False)
+            win.render_concise(self._tick("(3/9)"), True, False)
             raw_mod.flush(timeout=2.0)
             QTest.qWait(100)
             qapp.processEvents()
@@ -1173,7 +1173,7 @@ class TestEntryAllRow:
         try:
             win._on_batch_action("select", bid)
             qapp.processEvents()
-            ctrl = win._format_picker_controller
+            ctrl = win.format_picker_controller
             call_view(win, '_on_entry_key', Qt.Key.Key_Up, Qt.KeyboardModifier.NoModifier)
             qapp.processEvents()
             assert ctrl.focus_index == -1

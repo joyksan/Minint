@@ -141,6 +141,70 @@ class DownloadContext:
         """수집된 오류 목록 (읽기 전용)."""
         return list(self._errors)
 
+    @property
+    def last_pct(self) -> float:
+        return self._last_pct
+
+    @last_pct.setter
+    def last_pct(self, value: float) -> None:
+        self._last_pct = value
+
+    @property
+    def meta_logged(self) -> bool:
+        return self._meta_logged
+
+    @meta_logged.setter
+    def meta_logged(self, value: bool) -> None:
+        self._meta_logged = value
+
+    @property
+    def hook_seen_any(self) -> bool:
+        return self._hook_seen_any
+
+    @hook_seen_any.setter
+    def hook_seen_any(self, value: bool) -> None:
+        self._hook_seen_any = value
+
+    @property
+    def hook_skip_file(self) -> Any:
+        return self._hook_skip_file
+
+    @hook_skip_file.setter
+    def hook_skip_file(self, value: Any) -> None:
+        self._hook_skip_file = value
+
+    @property
+    def pp_last_file(self) -> Any:
+        return self._pp_last_file
+
+    @pp_last_file.setter
+    def pp_last_file(self, value: Any) -> None:
+        self._pp_last_file = value
+
+    @property
+    def live_tick_step(self) -> int:
+        return self._live_tick_step
+
+    @live_tick_step.setter
+    def live_tick_step(self, value: int) -> None:
+        self._live_tick_step = value
+
+    @property
+    def last_speed(self) -> str:
+        return str(getattr(self, "_last_speed", "") or "")
+
+    @last_speed.setter
+    def last_speed(self, value: str) -> None:
+        self._last_speed = value
+
+    @property
+    def last_out_path(self) -> Any:
+        return getattr(self, "_last_out_path", None)
+
+    @last_out_path.setter
+    def last_out_path(self, value: Any) -> None:
+        self._last_out_path = value
+
     def advance_target(self, idx: int, url: str) -> None:
         """타겟 진행 상태를 단일 지점에서 안전하게 업데이트하고 속도계 윈도우를 초기화한다."""
         self.current_idx = idx

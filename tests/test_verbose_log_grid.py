@@ -41,7 +41,7 @@ def test_mirror_event_full_header_token(qapp):
     """
     class FakeMain:
         def __init__(self):
-            self._full_log_buf = deque(maxlen=100)
+            self.full_log_buf = deque(maxlen=100)
             self._last_full_was_status = False
 
     fake = FakeMain()
@@ -55,8 +55,8 @@ def test_mirror_event_full_header_token(qapp):
     )
 
     mirror_event_full(fake, ev)
-    assert len(fake._full_log_buf) == 1
-    logged_line = fake._full_log_buf[0]
+    assert len(fake.full_log_buf) == 1
+    logged_line = fake.full_log_buf[0]
     m = re.search(r"([A-Z]{1,5}) +([A-Z]{1,5}) +([A-Z-]{0,8}) {3}\s*(.*)$", logged_line)
     assert m, f"어휘 토큰이 없다: {logged_line!r}"
     assert (m.group(1), m.group(2), m.group(3)) == ("DL", "OK", "YOUTUBE"), m.groups()
@@ -70,7 +70,7 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
     """detail 서브라인은 3 tag 이후(1행 본문 열) 인덴트."""
     class FakeMain:
         def __init__(self):
-            self._full_log_buf = deque(maxlen=100)
+            self.full_log_buf = deque(maxlen=100)
             self._last_full_was_status = False
 
     fake = FakeMain()
@@ -85,7 +85,7 @@ def test_mirror_event_full_detail_subline_indentation(qapp):
     )
 
     mirror_event_full(fake, ev)
-    logged_line = fake._full_log_buf[0]
+    logged_line = fake.full_log_buf[0]
     lines = logged_line.split("\n")
     assert len(lines) == 2
 
@@ -105,7 +105,7 @@ def test_mirror_event_full_multiline_body_preserves_indent(qapp):
     """[3 tag 인덴트] 본문 개행 시 서브라인은 1행 본문 열에 안착한다."""
     class FakeMain:
         def __init__(self):
-            self._full_log_buf = deque(maxlen=100)
+            self.full_log_buf = deque(maxlen=100)
             self._last_full_was_status = False
 
     fake = FakeMain()
@@ -119,7 +119,7 @@ def test_mirror_event_full_multiline_body_preserves_indent(qapp):
     )
 
     mirror_event_full(fake, ev)
-    logged_line = fake._full_log_buf[0]
+    logged_line = fake.full_log_buf[0]
     lines = logged_line.split("\n")
     assert len(lines) == 3
 

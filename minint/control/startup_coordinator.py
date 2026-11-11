@@ -109,6 +109,15 @@ class StartupCoordinator(QObject):
     def state(self) -> ProvisioningState:
         return self._state
 
+    @property
+    def env_summary(self) -> str:
+        """READY 판정 근거로 쓰인 환경 요약."""
+        return self._env_summary
+
+    @env_summary.setter
+    def env_summary(self, value: str) -> None:
+        self._env_summary = value
+
     # ── 기동 시작 (v4.0.0 Phase 2) ──────────────────────────────
 
     def begin_startup(self) -> None:
@@ -825,9 +834,11 @@ class StartupCoordinator(QObject):
     # ── 테스트 호환 프로퍼티 ──────────────────────────────────
 
     @property
-    def _ready_emitted(self):
+    def ready_emitted(self):
         return self._state.ready_emitted
 
-    @_ready_emitted.setter
-    def _ready_emitted(self, value):
+    @ready_emitted.setter
+    def ready_emitted(self, value):
         self._state.set_ready_emitted(value)
+
+    _ready_emitted = ready_emitted

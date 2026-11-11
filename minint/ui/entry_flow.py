@@ -164,7 +164,7 @@ class EntryFlowMixin:
             EntryPickerController,
         )
 
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         if ctrl is None:
             return
         with guard(Boundary.UI_SLOT, "entry_flow._refresh_entry_picker:177"):
@@ -193,7 +193,7 @@ class EntryFlowMixin:
         )
 
         try:
-            ctrl = getattr(self.win, "_format_picker_controller", None)
+            ctrl = getattr(self.win, "format_picker_controller", None)
             if not isinstance(ctrl, EntryPickerController):
                 return False
             urls = [str((e or {}).get("url") or "")
@@ -375,7 +375,7 @@ class EntryFlowMixin:
         ctrl.set_console(self.win.console)
         ctrl.entry_confirmed.connect(self._on_entry_confirmed)
         ctrl.entry_cancelled.connect(self._on_entry_cancelled)
-        self.win._format_picker_controller = ctrl
+        self.win.format_picker_controller = ctrl
         # [카드 앵커] 배치 [lst]이면 해당 카드 4행 아래에 표를 끼운다 —
         # 카드 상단 고정 노출과 짝. 앵커 없으면 끝 append + 표 상단 폴백.
         with guard(Boundary.UI_SLOT, "entry_flow._show_entry_menu:402"):
@@ -411,7 +411,7 @@ class EntryFlowMixin:
         """ENTRY 표 키 라우팅 — Space=전체토글, Enter=확정(다운로드 아님)."""
         from PySide6.QtCore import Qt
 
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         if ctrl is None:
             return
         if key == Qt.Key.Key_Up:
@@ -442,7 +442,7 @@ class EntryFlowMixin:
                 EntryPickerController,
             )
 
-            ctrl = getattr(self.win, "_format_picker_controller", None)
+            ctrl = getattr(self.win, "format_picker_controller", None)
             if not isinstance(ctrl, EntryPickerController):
                 return
             entries = list(getattr(ctrl, "entries", None) or [])
@@ -491,7 +491,7 @@ class EntryFlowMixin:
 
     def _on_entry_confirmed(self, entries: list) -> None:
         """ENTRY 확정 — 저장만, 다운로드는 Start가 (U21과 동일)."""
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         self._close_pick()
         urls = [e.get("url") for e in (entries or []) if e.get("url")]
         if not urls:
@@ -534,7 +534,7 @@ class EntryFlowMixin:
                 _source = self.win.action_bar.url_input.text().strip()
             except Exception:  # noqa: BLE001 — 읽기 실패는 분석 URL로 폴백
                 _source = getattr(self.win, "base_anim_url", "")
-            self.win._confirmed_entries = {
+            self.win.confirmed_entries = {
                 "seq": getattr(self.win.state.analysis, "extracted_seq", 0),
                 "source": _source,
                 "urls": urls,
@@ -551,7 +551,7 @@ class EntryFlowMixin:
                              if str(e.get("kind") or "") != "Playlist")
                 vids = direct + sum(len(_exp.get(u) or []) for u in play_urls)
                 with guard(Boundary.UI_SLOT, "entry_flow._on_entry_confirmed:603"):
-                    self.win._confirmed_entries["video_total"] = vids
+                    self.win.confirmed_entries["video_total"] = vids
         # [TaskCard 팬아웃] 확정 URL을 태스크로 등록 — 배치·플리·페이지
         # 선택분이 카드 큐에 안착한다. 제목은 아는 것만 (빈 제목은 URL 폴백).
         # 종류는 탭 확정(shorts)만 단언하고 나머지는 표시 SSOT에 맡긴다.
@@ -596,7 +596,7 @@ class EntryFlowMixin:
     def _on_entry_cancelled(self) -> None:
         """ENTRY 망각 — 확정분 파기, 다음 오픈은 전체선택."""
         with guard(Boundary.UI_SLOT, "entry_flow._on_entry_cancelled:675"):
-            self.win._confirmed_entries = None
+            self.win.confirmed_entries = None
         with guard(Boundary.UI_SLOT, "entry_flow._on_entry_cancelled:679"):
             self.win._entry_batch_id = None
         self._close_pick()

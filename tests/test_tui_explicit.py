@@ -51,9 +51,9 @@ class _FakeMirrorTarget:
     def __init__(self):
         from collections import deque
         self.console = _FakeConsole()
-        self._full_log_buf = deque(maxlen=4096)
+        self.full_log_buf = deque(maxlen=4096)
         self.verbose_win = None
-        self._full_log_win_n = 0
+        self.full_log_win_n = 0
         self._last_full_was_status = False
 
 
@@ -68,9 +68,9 @@ def test_a10_action_absent_from_f12():
 
     t = _FakeMirrorTarget()
     lm.mirror_event_full(t, _error_event())
-    assert len(t._full_log_buf) == 1
-    assert "check logs (F12)" not in str(t._full_log_buf[0]), (
-        f"F12 자기지시문 잔류: {t._full_log_buf[0]}"
+    assert len(t.full_log_buf) == 1
+    assert "check logs (F12)" not in str(t.full_log_buf[0]), (
+        f"F12 자기지시문 잔류: {t.full_log_buf[0]}"
     )
 
 

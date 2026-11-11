@@ -177,7 +177,7 @@ class TestActionBarToTaskManagerWiring:
 
         tick_ev = LogEvent(msg="downloading...", pct=55.0, speed="12 MB/s", is_progress=True)
         tick_ev.component_id = f"dl_task_{task.task_id}"
-        ret = win._render_concise(tick_ev)
+        ret = win.render_concise(tick_ev)
         qapp.processEvents()
 
         assert ret is None
@@ -294,7 +294,7 @@ class TestCardActionDispatch:
         win.base_anim_url = url
         win.state.analysis.pick_targets = [url]
         win.state.analysis.extracted_seq = 7
-        win._format_picker_controller = SimpleNamespace(
+        win.format_picker_controller = SimpleNamespace(
             selected_video_id="303",
             selected_audio_id="249-drc",
             _data_seq=7,
@@ -306,7 +306,7 @@ class TestCardActionDispatch:
         assert "(303+249-drc)" in "\n".join(win.console.text_lines())
 
     def test_task_click_handler_installed(self, win) -> None:
-        assert win.te_concise.task_click_handler == win._on_task_card_click
+        assert win.te_concise.task_click_handler == win.on_task_card_click
 
     def test_analyze_success_infers_shorts_kind(self, win, qapp) -> None:
         target_url = "https://www.youtube.com/shorts/abc123XYZ78"
@@ -366,7 +366,7 @@ class TestCardActionDispatch:
         ev = LogEvent(msg="pulse", is_progress=True)
         ev.component_id = cid
 
-        ret = win._render_concise(ev)
+        ret = win.render_concise(ev)
         qapp.processEvents()
 
         assert ret is None
@@ -400,7 +400,7 @@ class TestConclusionIntake:
         ev = LogEvent(msg="finished", is_progress=True, media_ref=str(target))
         ev.component_id = cid
 
-        ret = win._render_concise(ev)
+        ret = win.render_concise(ev)
         qapp.processEvents()
 
         assert ret is None
@@ -422,7 +422,7 @@ class TestConclusionIntake:
         )
         ev.component_id = cid
 
-        ret = win._render_concise(ev)
+        ret = win.render_concise(ev)
         qapp.processEvents()
 
         assert ret is None
@@ -544,7 +544,7 @@ class TestBatchStartAndFinish:
 
         ev = LogEvent(msg="downloading...", pct=32.0, speed="5 MB/s", is_progress=True)
         ev.component_id = "dl_task_mt1"
-        ret = win._render_concise(ev)
+        ret = win.render_concise(ev)
         qapp.processEvents()
 
         assert ret is None
@@ -844,7 +844,7 @@ class TestAnalyzeErrorCard:
         monkeypatch.setattr(win._pot_manager, "is_ready", lambda: True)
         monkeypatch.setattr(win.ctrl, "spawn_analyzer", lambda *a, **k: None)
         win.action_bar.url_input.setText("https://youtu.be/bot_vid")
-        win._maybe_retry_analysis(AnalysisError(code=ErrorCode.BOT_CHECK, detail="x"))
+        win.maybe_retry_analysis(AnalysisError(code=ErrorCode.BOT_CHECK, detail="x"))
         pot_notes = [
             (ev, k)
             for ev, k in seen
@@ -868,7 +868,7 @@ class TestAnalyzeErrorCard:
         ev = LogEvent(msg="downloading...", pct=10.0, is_progress=True)
         ev.component_id = "dl_task_t_notitle"
         ev.title = "뒤늦은제목"
-        assert win._render_concise(ev) is None
+        assert win.render_concise(ev) is None
         qapp.processEvents()
 
         assert t.title == "뒤늦은제목"

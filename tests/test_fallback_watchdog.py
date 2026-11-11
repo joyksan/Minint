@@ -32,9 +32,9 @@ def test_deps_error_keeps_input_locked():
     finally:
         event_bus.get_bus().emit = real_emit
 
-    assert coord._state.deps_error_msg == "ffmpeg: dyld symbol not found"
-    assert coord._state.deps_ok is False
-    assert coord._state.ready_emitted is False
+    assert coord.state.deps_error_msg == "ffmpeg: dyld symbol not found"
+    assert coord.state.deps_ok is False
+    assert coord.state.ready_emitted is False
     assert unlocked == [], "deps 실패 시 입력 잠금이 풀렸다"
 
 
@@ -61,7 +61,7 @@ def test_ready_unlocks_input_via_bus():
         event_bus.get_bus().emit = real_emit
 
     assert len(unlocked) == 1, "READY가 버스로 잠금 해제를 알리지 않았다"
-    assert coord._state.ready_emitted is True
+    assert coord.state.ready_emitted is True
 
 
 def test_no_fallback_timer_in_main_window():

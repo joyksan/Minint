@@ -62,11 +62,11 @@ def _refresh_card_component(win, cid: str, *, hover_index=None) -> bool:
 
 
 class MainWindowCardsMixin:
-    def _on_task_card_click(self, pos) -> bool:
+    def on_task_card_click(self, pos) -> bool:
         """카드 버튼 클릭 판정 — 모델 zone 판정 (Y-2c4)."""
         _clear_hover = getattr(self, "_clear_task_hover", None)
         if callable(_clear_hover):
-            with guard(Boundary.UI_SLOT, "card_view._on_task_card_click:13"):
+            with guard(Boundary.UI_SLOT, "card_view.on_task_card_click:13"):
                 _clear_hover()
         try:
             from minint.ui.row_interact import hit_action_at, paint_metrics

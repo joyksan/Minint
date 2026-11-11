@@ -37,4 +37,4 @@ def test_terminate_clears_current_worker(qapp) -> None:
     ctrl.worker_analyze = w
     ctrl._terminate_analyzer()
     assert ctrl.worker_analyze is None
-    assert w in ctrl._zombie_analyzers
+    assert w in ctrl.zombie_analyzers

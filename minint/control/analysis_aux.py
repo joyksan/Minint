@@ -275,7 +275,7 @@ class AnalysisAuxMixin:
             return
         # [분석 생기] analyzing 중 슬롯에 경과초 + 최신 (n/N) 공존 조립.
         # enrich 틱과 같은 슬롯 제자리 갱신 (줄 추가 없음, 교대 없음).
-        # 좀비 틱은 _render_concise 가드가 버린다 (analyzing False).
+        # 좀비 틱은 render_concise 가드가 버린다 (analyzing False).
         try:
             _t0 = getattr(win.state.analysis, "started_at", None)
             _on = bool(gs.analysis_active

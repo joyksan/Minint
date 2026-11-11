@@ -119,6 +119,14 @@ class AnalyzeWorker(QThread):
         self.logger = _ActivityBridge(self.activity.emit, slot_fn=self._log_slot)
         self._dependency_orchestrator = DependencyOrchestrator()
 
+    @property
+    def canceled(self) -> bool:
+        return bool(getattr(self, "_canceled", False))
+
+    @canceled.setter
+    def canceled(self, value: bool) -> None:
+        self._canceled = bool(value)
+
     def _log_slot(self):
         """추출 원문의 귀속 슬롯 — 태스크 미지정이면 시스템 로그."""
         if not self.task_id:

@@ -29,7 +29,7 @@ class TestDownloadContext:
         assert ctx.live_partially_saved is False
         assert ctx.v_spec == {}
         assert ctx.speed_win is None
-        assert ctx._errors == []
+        assert ctx.errors == []
 
     def test_add_error(self):
         ctx = DownloadContext(cfg={}, current_url="https://youtu.be/test")

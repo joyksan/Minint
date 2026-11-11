@@ -53,13 +53,13 @@ RECORDED = {
     "duplicate_functions": 0,
     "max_composed_methods": 92,
     "forwarder_ratio": 9.8,
-    "private_attr_cross_layer": 99,
+    "private_attr_cross_layer": 98,
     "silent_pass_count": 0,
     "dead_modules": 0,
     "duplicate_constants": 0,
     "shadowed_constants": 0,
     "prose_ratio_max": 55.8,
-    "private_attr_assertions": 339,
+    "private_attr_assertions": 209,
     "source_grep_assertions": 0,
 }
 

@@ -32,7 +32,7 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
     그래서 TUI만 고쳐도 F12은 멀쩡하다. 이 테스트는 그 사실을 고정한다 —
     누군가 나중에 두 경로를 합치거나 F12 스탬프를 지우면 여기서 깨진다.
 
-    [주의] 대역은 `_full_log_buf` deque를 **반드시** 갖고 있어야 한다.
+    [주의] 대역은 `full_log_buf` deque를 **반드시** 갖고 있어야 한다.
     없으면 `mirror_full_log()`이 다이얼로그 폴백으로 빠져 시각이 사라져
     "계약 파손"처럼 보이는데, 실제로는 경로 차이일 뿐이다(실측 함정).
     """
@@ -45,7 +45,7 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
     class _FakeMain:
         def __init__(self):
             self._last_status_line = ""
-            self._full_log_buf = deque(maxlen=4096)
+            self.full_log_buf = deque(maxlen=4096)
 
     m = _FakeMain()
     log_mirror.mirror_event_full(
@@ -55,7 +55,7 @@ def test_f12_keeps_timestamp_while_tui_drops_it():
         False,
     )
 
-    buf = list(m._full_log_buf)
+    buf = list(m.full_log_buf)
     assert len(buf) == 1, f"F12 버퍼가 1건이어야 한다: {buf!r}"
     assert re.search(r"\[\d{2}:\d{2}:\d{2}\]", buf[0]), (
         f"F12 시각이 사라졌다: {buf[0]!r}"

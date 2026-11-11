@@ -126,6 +126,7 @@ class MainWindow(
         self._startup_coord = StartupCoordinator(
             self._pot_coordinator, self, state=self.state.provisioning,
         )
+        self.startup_coord = self._startup_coord
         self.download_coord = DownloadCoordinator(self)
         self.analyze_coord = AnalyzeCoordinator(self)
         self._pick_ctrl = PickController(self)
@@ -427,7 +428,7 @@ class MainWindow(
         # 동명 오매칭이 없다. pick 표 행은 media_ref가 없어 무반응이다.
         self.te_concise.log_clicked.connect(self._on_log_clicked)
         # [TaskCard] 버튼 클릭 → 태스크 액션 (pick 핸들러와 독립)
-        self.te_concise.task_click_handler = self._on_task_card_click
+        self.te_concise.task_click_handler = self.on_task_card_click
         # [TaskCard] 호버 하이라이트 — 클릭 판정 재사용
         self.te_concise.task_hover_handler = self._on_task_hover
         self.console = log_console.ConciseLogConsole(self.te_concise)
@@ -435,17 +436,17 @@ class MainWindow(
         clay.addWidget(self.te_concise, 1)
         main_layout.addWidget(self.console_group, stretch=1)
 
-        self._full_log_buf: deque[str] = deque(maxlen=4096)
-        self._full_log_win_n = 0
+        self.full_log_buf: deque[str] = deque(maxlen=4096)
+        self.full_log_win_n = 0
         self._last_status_line = ""
         # [Per-task Log] 카드별 상세 — 메모리 전용, 카드 수명과 함께 소멸.
         from minint.ui.task_log_store import TaskLogStore
 
         self.task_logs = TaskLogStore()
-        self._task_log_win = None  # (task_id, VerboseLogWindow)
+        self.task_log_win = None  # (task_id, VerboseLogWindow)
 
         self._gui_bridge = _GuiLogBridge(self)
-        self._gui_bridge.tui_signal.connect(self._render_concise, Qt.ConnectionType.QueuedConnection)
+        self._gui_bridge.tui_signal.connect(self.render_concise, Qt.ConnectionType.QueuedConnection)
         self._gui_bridge.full_signal.connect(self._mirror_event_full, Qt.ConnectionType.QueuedConnection)
         self._gui_bridge.task_signal.connect(self._on_task_event, Qt.ConnectionType.QueuedConnection)
 
@@ -621,7 +622,7 @@ class MainWindow(
         coord = self.analyze_coord
         return coord.on_analysis_timeout()
 
-    def _maybe_retry_analysis(self, err) -> bool:
+    def maybe_retry_analysis(self, err) -> bool:
         """[BUG-27] POT 서버 기동 후 1회만 재분석을 큐잉한다.
 
         [v3.13.0] 판정 입력은 문자열이 아니라 **ErrorCode**다. 이전엔
@@ -758,3 +759,5 @@ class MainWindow(
             and hasattr(self._ensure_gate_state().analysis_watchdog, "heartbeat")
         ):
             self._ensure_gate_state().analysis_watchdog.heartbeat()
+
+

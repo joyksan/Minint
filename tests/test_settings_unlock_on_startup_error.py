@@ -28,7 +28,7 @@ def test_settings_accessible_during_startup_error(qapp):
         try:
             # 1. 기동 오류 상태 시뮬레이션
             win._startup_completed = False
-            win._startup_coord._state.deps_error_msg = "binary incompatible: ffmpeg"
+            win._startup_coord.state.deps_error_msg = "binary incompatible: ffmpeg"
             win.update_ui_state()
 
             # 불변식 검증: 앱 상태는 STARTUP이며 설정 버튼은 반드시 열려 있어야 함 (UX 데드락 방지)
@@ -84,7 +84,7 @@ def test_retry_deps_moved_to_coordinator(qapp):
     coord = StartupCoordinator.__new__(StartupCoordinator)
     coord._state = ProvisioningState()
     coord._lock = threading.RLock()
-    coord._state.deps_error_msg = "deps fail"
+    coord.state.deps_error_msg = "deps fail"
     orch = DependencyOrchestrator()
     orch.repair_attempted = True          # 자동 예산 소진
     orch.state = LifecycleState.FAILED_LOCK
@@ -98,7 +98,7 @@ def test_retry_deps_moved_to_coordinator(qapp):
 
     coord.retry_deps(win)
 
-    assert coord._state.deps_error_msg == ""
+    assert coord.state.deps_error_msg == ""
     assert orch.state is LifecycleState.REPAIRING
     assert started == [True], "재시도는 수급 사이클을 다시 돌아야 한다"
     assert toggled == [], "재시도는 검사(toggle)가 아니다"
@@ -115,7 +115,7 @@ def test_heal_success_consumes_restoring_keeps_fail(qapp):
     from minint.control.state import ProvisioningState
 
     coord._state = ProvisioningState()
-    coord._env_summary = ""
+    coord.env_summary = ""
     coord._upgrade_changed = 0
     coord._upgrade_failed = 0
     coord._upgrade_summary = None

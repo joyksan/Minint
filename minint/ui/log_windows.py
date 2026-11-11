@@ -29,7 +29,7 @@ class MainWindowLogsMixin:
             return
         _open_windows_explorer(target_path if os.path.exists(target_path) else self.cfg["download_path"])
 
-    def _render_concise(self, event, is_status=False, is_error=False):
+    def render_concise(self, event, is_status=False, is_error=False):
         """concise 렌더 — RenderService 위임 껍데기 (Qt 슬롯 유지)."""
         return self._render_service.render_concise(event, is_status, is_error)
 
@@ -60,27 +60,27 @@ class MainWindowLogsMixin:
         except Exception:  # noqa: BLE001 — 조판 실패가 적재를 막지 않음
             return
         self.task_logs.record(task_id, line)
-        opened = getattr(self, "_task_log_win", None)
+        opened = getattr(self, "task_log_win", None)
         if opened is not None and opened[0] == task_id:
             try:
                 opened[1].append(line)
             except (AttributeError, RuntimeError):
-                self._task_log_win = None
+                self.task_log_win = None
 
     def forget_card_log(self, key: str) -> None:
         """카드가 사라지면 그 로그도 사라진다 — 메모리 수명 = 카드 수명."""
         with guard(Boundary.UI_SLOT, "log_windows.forget_card_log:69"):
             self.task_logs.forget(key)
-        opened = getattr(self, "_task_log_win", None)
+        opened = getattr(self, "task_log_win", None)
         if opened is not None and opened[0] == key:
             self._close_task_log()
 
     def _close_task_log(self):
-        opened = getattr(self, "_task_log_win", None)
+        opened = getattr(self, "task_log_win", None)
         if opened is not None:
             with suppress(RuntimeError):
                 opened[1].close()
-            self._task_log_win = None
+            self.task_log_win = None
 
     def open_task_log(self, task_id: str, title: str = "") -> None:
         """카드 log — 그 태스크의 상세만. F12와 같은 창을 재사용한다."""
@@ -90,7 +90,7 @@ class MainWindowLogsMixin:
         win = VerboseLogWindow(self, title=f"Task Log — {title or task_id}")
         lines = self.task_logs.lines(task_id)
         win.set_content("\n".join(lines) if lines else "(no log yet)")
-        self._task_log_win = (task_id, win)
+        self.task_log_win = (task_id, win)
         win.show()
         win.raise_()
         win.activateWindow()
@@ -127,7 +127,7 @@ class MainWindowLogsMixin:
         self._close_task_log()
         win = VerboseLogWindow(self, title=f"Batch Log — {title or batch_id}")
         win.set_content("\n".join(blocks))
-        self._task_log_win = (key, win)
+        self.task_log_win = (key, win)
         win.show()
         win.raise_()
         win.activateWindow()
@@ -139,17 +139,17 @@ class MainWindowLogsMixin:
             return
         if self.verbose_win is None:
             self.verbose_win = VerboseLogWindow(self)
-            content = "\n".join(self._full_log_buf)
+            content = "\n".join(self.full_log_buf)
             if not content.strip():
                 content = log_emitter.emit_event("SYS", "OK", "LOG", "empty buffer")
             self.verbose_win.set_content(content)
-            self._full_log_win_n = len(self._full_log_buf)
+            self.full_log_win_n = len(self.full_log_buf)
         else:
-            pending = list(self._full_log_buf)[self._full_log_win_n:]
+            pending = list(self.full_log_buf)[self.full_log_win_n:]
             for line in pending:
                 # [F12 append-only] 버퍼가 진실 — 재생도 추가만 한다.
                 self.verbose_win.append(line)
-            self._full_log_win_n = len(self._full_log_buf)
+            self.full_log_win_n = len(self.full_log_buf)
         self.verbose_win.show()
         self.verbose_win.raise_()
         self.verbose_win.activateWindow()

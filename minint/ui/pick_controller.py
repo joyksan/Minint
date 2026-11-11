@@ -27,7 +27,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         self.win = win
 
     def _pick_active(self) -> bool:
-        return getattr(self.win, "_format_picker_controller", None) is not None
+        return getattr(self.win, "format_picker_controller", None) is not None
 
     def _start_pick_flow(self, url):
         # [D1] light 결과가 이미 표 전체 분량이면 deep 재분석 없이 즉시 표출.
@@ -118,7 +118,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         [실측 수정 3] 확정·취소·에러·새 분석 어디서 와도 같은 뒷정리다.
         흩어진 해제가 하나라도 빠지면 표 유령 + 상태 desync가 된다.
         """
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         try:
             _anchor = getattr(ctrl, "_anchor_component_id", None) if ctrl is not None else None
         except Exception:  # noqa: BLE001 — 앵커 조회 실패 무시
@@ -126,7 +126,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         if ctrl is not None:
             with guard(Boundary.UI_SLOT, "pick_controller._close_pick:128"):
                 ctrl.remove_from_console()
-            self.win._format_picker_controller = None
+            self.win.format_picker_controller = None
         with guard(Boundary.UI_SLOT, "pick_controller._close_pick:133"):
             _view = getattr(getattr(self.win, "console", None), "view", None)
             if _view is not None:
@@ -171,7 +171,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             )
             from minint.ui.task_card_console import batch_line_id
 
-            ctrl = getattr(self.win, "_format_picker_controller", None)
+            ctrl = getattr(self.win, "format_picker_controller", None)
             return (
                 isinstance(ctrl, EntryPickerController)
                 and getattr(ctrl, "_anchor_component_id", None)
@@ -191,7 +191,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             )
             from minint.ui.task_card_console import card_line_id
 
-            ctrl = getattr(self.win, "_format_picker_controller", None)
+            ctrl = getattr(self.win, "format_picker_controller", None)
             return (
                 isinstance(ctrl, FormatPickerController)
                 and not isinstance(ctrl, EntryPickerController)
@@ -206,7 +206,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         with guard(Boundary.UI_SLOT, "pick_controller._close_pick_if_anchored:213"):
             if not line4_id:
                 return
-            ctrl = getattr(self.win, "_format_picker_controller", None)
+            ctrl = getattr(self.win, "format_picker_controller", None)
             if ctrl is not None and getattr(
                 ctrl, "_anchor_component_id", None
             ) == line4_id:
@@ -311,7 +311,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             ctrl._reveal_component_id = self._pick_anchor_id(1)
         ctrl.format_confirmed.connect(self._on_format_confirmed)
         ctrl.format_cancelled.connect(self._on_format_cancelled)
-        self.win._format_picker_controller = ctrl
+        self.win.format_picker_controller = ctrl
         # [세대 각인] 이 표가 어느 분석 세대 것인지 기록 — 카드·선택 혼합 방지.
         with guard(Boundary.UI_SLOT, "pick_controller._show_pick_menu:333"):
             ctrl._data_seq = getattr(self.win.state.analysis, "extracted_seq", 0)
@@ -544,7 +544,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
 
     def _on_pick_click(self, pos) -> bool:
         """pick 표 클릭 — 행+좌우를 선택에 반영한다."""
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         view = getattr(getattr(self.win, "console", None), "view", None)
         if ctrl is None or view is None:
             return False
@@ -631,7 +631,7 @@ class PickController(EntryFlowMixin, PickSpecMixin):
             EntryPickerController,
         )
 
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         if ctrl is None:
             return
         if isinstance(ctrl, EntryPickerController):
@@ -841,14 +841,14 @@ class PickController(EntryFlowMixin, PickSpecMixin):
         self.win.update_ui_state()
 
     def _submit_pick(self):
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         if ctrl is not None:
             ctrl.on_enter()
             return
         self.win.ctrl._set_picking(False)
 
     def _cancel_pick(self):
-        ctrl = getattr(self.win, "_format_picker_controller", None)
+        ctrl = getattr(self.win, "format_picker_controller", None)
         if ctrl is not None:
             ctrl.on_escape()
             return

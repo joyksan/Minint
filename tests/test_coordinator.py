@@ -30,37 +30,37 @@ class TestReadyEmission:
         coord.report_deps(True, "deps ok")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_ready_not_emitted_before_pot(self, coord):
         """POT prewarm 전에는 READY 안 열림."""
         coord.report_deps(True, "deps ok")
-        assert coord._ready_emitted is False
+        assert coord.ready_emitted is False
 
     def test_duplicate_pot_no_double_ready(self, coord):
         coord.report_deps(True, "deps ok")
         coord.report_pot(True, "ready")
-        first = coord._ready_emitted
+        first = coord.ready_emitted
         coord.report_pot(True, "late")
-        assert coord._ready_emitted == first  # 여전히 True, 중복 아님
+        assert coord.ready_emitted == first  # 여전히 True, 중복 아님
 
     def test_ready_not_emitted_for_arbitrary_pot_success_message(self, coord):
         coord.report_deps(True, "deps ok")
         coord.report_pot(True, "prewarm staged")
-        assert coord._ready_emitted is False
+        assert coord.ready_emitted is False
 
     def test_ready_after_prewarm_staged(self, coord):
         coord.report_deps(True, "deps ok")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_ready_after_pot_gate_ready_token(self, coord):
         # POTManager가 gate 완료 시 발행하는 "ready" 토큰으로 READY 개방
         coord.report_deps(True, "deps ok")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "ready")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
 
 class TestProgressBarMsgStandard:
@@ -443,7 +443,7 @@ class TestMissingWarnPropagation:
 class TestForceUnlock:
     def test_force_unlock_emits_ready(self, coord):
         coord.report_ready(True, "ready (fallback timeout)")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
 
 class TestReadyElevationOwnership:
@@ -492,22 +492,22 @@ class TestReadyElevationOwnership:
         """deps만 도착하고 heal(prewarm) 신호가 없으면 READY가 나오지 않는다."""
         coord.report_deps(True, "deps ok", summary="ffmpeg 7.1")
         coord.report_upgrade(True, "")
-        assert coord._ready_emitted is False, (
+        assert coord.ready_emitted is False, (
             "heal 신호 없이 READY가 났다 — deps 검사는 heal 이전이다"
         )
 
         # heal 완료(prewarm staged) 신호가 도착하면 그제서야 READY
         coord.report_pot(True, "staged")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_ready_waits_even_when_pot_arrives_first(self, coord):
         """heal이 deps보다 먼저 끝나도 deps 없이는 READY가 없다."""
         coord.report_pot(True, "staged")
-        assert coord._ready_emitted is False
+        assert coord.ready_emitted is False
         coord.report_deps(True, "deps ok")
-        assert coord._ready_emitted is False, "수급 판정 전에 READY가 났다"
+        assert coord.ready_emitted is False, "수급 판정 전에 READY가 났다"
         coord.report_upgrade(True, "")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_recheck_runs_in_worker(self, monkeypatch):
         """[행위] heal 후 근거는 워커가 모은다 — subprocess는 백그라운드 몫."""
@@ -566,8 +566,8 @@ class TestReadyElevationOwnership:
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "staged", env_summary="ytdlp 2026.8 · ffmpeg 9.0.2")
-        assert coord._ready_emitted is True
-        assert coord._env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2"
+        assert coord.ready_emitted is True
+        assert coord.env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2"
 
     def test_recheck_reflects_healed_state(self, coord):
         """워커가 실어 준 heal 후 근거가 READY **근거**로 채택된다."""
@@ -575,8 +575,8 @@ class TestReadyElevationOwnership:
         # heal 완료 — 워커가 deps를 재검사해 보낸 값
         coord.report_pot(True, "staged",
                          env_summary="ytdlp 2026.8 · ffmpeg 9.0.2 · node v22 · pot active")
-        assert coord._env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2 · node v22 · pot active", (
-            f"heal 후 근거로 갱신되지 않았다: {coord._env_summary}"
+        assert coord.env_summary == "ytdlp 2026.8 · ffmpeg 9.0.2 · node v22 · pot active", (
+            f"heal 후 근거로 갱신되지 않았다: {coord.env_summary}"
         )
 
     def test_empty_recheck_keeps_previous_evidence(self, coord):
@@ -584,8 +584,8 @@ class TestReadyElevationOwnership:
         coord.report_deps(True, "deps ok", summary="ytdlp 2026.8 · node v22")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "staged", env_summary="")
-        assert coord._env_summary == "ytdlp 2026.8 · node v22"
-        assert coord._ready_emitted is True
+        assert coord.env_summary == "ytdlp 2026.8 · node v22"
+        assert coord.ready_emitted is True
 
     def test_ready_is_bare_line_without_module_summary(self):
         """[표기 계약] TUI READY는 `environment ready` **한 줄만**.
@@ -622,12 +622,12 @@ class TestReadyElevationOwnership:
         coord = StartupCoordinator(Mock())
         captured = []
         coord._emit = lambda stage, status, msg, **kw: captured.append((msg, kw))
-        coord._state.set_freshness("unknown")
+        coord.state.set_freshness("unknown")
         coord.report_deps(True, "deps ok")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "staged")
 
-        assert coord._state.ready_emitted is True, "판정 불가는 게이트를 닫지 않는다"
+        assert coord.state.ready_emitted is True, "판정 불가는 게이트를 닫지 않는다"
         assert len(captured) == 1, f"READY는 한 줄이다: {captured}"
         msg, kw = captured[0]
         assert msg == "environment ready (update check unavailable)"
@@ -682,7 +682,7 @@ class TestReadyElevationOwnership:
         """heal 실패 시 READY가 열려선 안 된다 — 미복구 상태로 입력을 받는 건 결함."""
         coord.report_deps(True, "deps ok")
         coord.report_pot(False, "failed")
-        assert coord._ready_emitted is False
+        assert coord.ready_emitted is False
 
     def test_ready_event_carries_ready_flag(self):
         """LogEvent.ready 계약 — 'environment ready'는 이 플래그에서만 나온다."""
@@ -700,7 +700,7 @@ class TestReadyElevationOwnership:
         coord.report_ready(True, "first")
         coord.report_ready(True, "second")
         # 두 번째 호출은 무시
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
 
 class TestPotStatusBusWiring:
@@ -765,21 +765,21 @@ class TestDepsGateSemantics:
         coord.report_deps(True, "update")  # stale 감지된 기동
         coord.report_upgrade(True, "yt-dlp updated")
         coord.report_pot(True, "ready")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_ready_when_stale_and_pot_update(self, coord):
         """stale 있고 pot UPDATE일 때 upgrade_done+prewarm 후 READY."""
         coord.report_deps(True, "update")  # stale 있음
         coord.report_upgrade(True, "1 ok")  # upgrade 완료
         coord.report_pot(True, "staged")  # prewarm 완료
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_ready_offline_pot_ok_no_stale(self, coord):
         """오프라인: pot OK, stale 없음 → 즉시 READY."""
         coord.report_deps(True, "deps ok")
         coord.report_upgrade(True, "")
         coord.report_pot(True, "staged")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_upgrade_double_report_emits_once(self):
         """[이중 보고 방지] Qt Signal + EventBus 중복 보고는 TUI 1줄만."""
@@ -827,7 +827,7 @@ class TestForceUnlockRemoved:
         coord.report_deps(False, "ffmpeg: not found")
         # READY 발산 시도 시 차단되어야 함
         coord._try_emit_ready()
-        assert coord._ready_emitted is False
+        assert coord.ready_emitted is False
 
     @pytest.mark.parametrize(
         ("kind", "expected"),
@@ -867,22 +867,22 @@ class TestStrictSerialGateway:
     def test_gate_stays_closed_until_provisioning_settles(self, coord):
         coord.report_deps(True, "deps ok")
         coord.report_pot(True, "staged")
-        assert coord._ready_emitted is False, "수급 판정 전에 READY가 나갔다"
+        assert coord.ready_emitted is False, "수급 판정 전에 READY가 나갔다"
 
         coord.report_upgrade(True, "")
-        assert coord._ready_emitted is True
+        assert coord.ready_emitted is True
 
     def test_update_failure_keeps_gate_closed(self, coord):
         coord.report_deps(True, "deps ok")
         coord.report_pot(True, "staged")
         coord.report_upgrade(False, "update failed: ytdlp")
-        assert coord._ready_emitted is False
-        assert coord._state.deps_error_msg, "실패는 FAIL 잔류로 입력을 잠근다"
+        assert coord.ready_emitted is False
+        assert coord.state.deps_error_msg, "실패는 FAIL 잔류로 입력을 잠근다"
 
     def test_settled_failure_reports_keep_gate_closed(self, coord):
         """수리 실패 보고(ok=False)는 잠금을 유지한다 — 폴백 없음."""
         coord.report_deps(False, "deps fail: ffmpeg")
         coord.report_pot(True, "staged")
         coord.report_upgrade(False, "heal failed: ffmpeg")
-        assert coord._ready_emitted is False
-        assert coord._state.deps_error_msg
+        assert coord.ready_emitted is False
+        assert coord.state.deps_error_msg

@@ -82,7 +82,7 @@ def test_refresh_entry_minibar_overlap_and_churn(qapp):
     ctrl = EntryPickerController(entries)
     rendered = []
     ctrl.render_to_console = lambda: rendered.append(True)
-    win = SimpleNamespace(_format_picker_controller=ctrl)
+    win = SimpleNamespace(format_picker_controller=ctrl)
     pc = PickController.__new__(PickController)
     pc.win = win
     m = DownloadTask(url="https://youtu.be/a1", task_id="m1")
@@ -94,7 +94,7 @@ def test_refresh_entry_minibar_overlap_and_churn(qapp):
     assert rendered == [True]
     other = DownloadTask(url="https://youtu.be/zz", task_id="m9")
     assert pc.refresh_entry_minibar(None, [other]) is False  # 겹침 없음
-    win2 = SimpleNamespace(_format_picker_controller=None)
+    win2 = SimpleNamespace(format_picker_controller=None)
     pc.win = win2
     assert pc.refresh_entry_minibar(None, [m]) is False  # 미오픈
 
@@ -112,7 +112,7 @@ def test_minibar_tick_bucket_skips_rerender(qapp):
     ctrl = EntryPickerController(entries)
     rendered = []
     ctrl.render_to_console = lambda: rendered.append(True)
-    win = SimpleNamespace(_format_picker_controller=ctrl)
+    win = SimpleNamespace(format_picker_controller=ctrl)
     pc = PickController.__new__(PickController)
     pc.win = win
     m = DownloadTask(url="https://youtu.be/a1", task_id="m1")

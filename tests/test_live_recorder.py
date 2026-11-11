@@ -97,7 +97,7 @@ def test_record_live_stream_writes_stdout_to_out_file(monkeypatch, tmp_path):
 
     assert ok is True
     assert out_file.read_bytes() == b"abcdef"
-    assert ctx.speed_win._last_total == 6
+    assert ctx.speed_win.last_total == 6
     proc.wait.assert_called_once()
     proc.kill.assert_not_called()
     finish.assert_called_once_with(ctx, True, str(out_file), 0)
@@ -575,11 +575,11 @@ def test_record_live_stream_resets_tick_step_on_start(monkeypatch, tmp_path):
         current_url="https://chzzk.naver.com/live/abc",
         speed_win=SpeedWindow(),
     )
-    ctx._live_tick_step = 15  # 이전 틱 스텝이 남아있던 상태
+    ctx.live_tick_step = 15  # 이전 틱 스텝이 남아있던 상태
     out_file = tmp_path / "test.ts"
     live_recorder.record_live_stream(ctx, ["ffmpeg"], str(out_file))
 
-    assert ctx._live_tick_step == 0
+    assert ctx.live_tick_step == 0
 
 
 def test_format_live_session_summary():

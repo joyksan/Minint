@@ -151,11 +151,11 @@ def test_kill_live_process_handles_ctx_proc(monkeypatch):
     worker = DownloadWorker(["https://youtu.be/abcDEFghijk"], {},
                             {"canceled": False, "skip": False}, "auto", "auto")
     p_worker, p_ctx = _Proc(), _Proc()
-    worker._live_proc = p_worker
+    worker.live_proc = p_worker
     worker._ctx = SimpleNamespace(_live_proc=p_ctx)
     worker.kill_live_process()
     assert p_worker.killed and p_ctx.killed
-    assert worker._live_proc is None
+    assert worker.live_proc is None
 
 
 # ── A5: F12 버퍼 흡수 인덱스 ──────────────────────────────────────────
@@ -174,20 +174,20 @@ class _Win:
 
 def test_mirror_full_log_index_advances_only_when_visible():
     mirror = main_module.MainWindow._mirror_full_log
-    m = SimpleNamespace(_full_log_buf=deque(maxlen=100), _full_log_win_n=0,
+    m = SimpleNamespace(full_log_buf=deque(maxlen=100), full_log_win_n=0,
                         verbose_win=_Win(False))
     mirror(m, "hidden line")
     # HANDOVER 3.7-3: F12 및 파일 로그는 to_tui 여부와 관계없이 전량 기록 —
-    # 창 닫힌 상태에서도 _full_log_buf에 누적된다. (진행 틱 포함)
-    assert len(m._full_log_buf) == 1 and m._full_log_win_n == 0
+    # 창 닫힌 상태에서도 full_log_buf에 누적된다. (진행 틱 포함)
+    assert len(m.full_log_buf) == 1 and m.full_log_win_n == 0
 
     m.verbose_win = _Win(True)
     mirror(m, "visible line")
-    assert m._full_log_win_n == 2
+    assert m.full_log_win_n == 2
 
     m.verbose_win._visible = False
     mirror(m, "gap line")
-    pending = list(m._full_log_buf)[m._full_log_win_n:]
+    pending = list(m.full_log_buf)[m.full_log_win_n:]
     assert len(pending) == 1 and "gap line" in pending[0]
 
 

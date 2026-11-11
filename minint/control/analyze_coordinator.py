@@ -575,7 +575,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         ② 입력창 URL이 확정 시점 URL과 일치 (다운로드 후 clear되면 파싱 경로로).
         """
         win = self.win
-        saved = getattr(win, "_confirmed_entries", None) or {}
+        saved = getattr(win, "confirmed_entries", None) or {}
         urls = saved.get("download_urls") or saved.get("urls") or []
         if not urls:
             return None
@@ -697,7 +697,7 @@ class AnalyzeCoordinator(AnalysisAuxMixin):
         # [브랜드 1회] 위에 `analyzing...` 브랜드가 남으므로 FAIL 요약은 후속줄로.
         # [카드 스폰 전 1줄] 재시도 중(주황, 슬롯 공유) → 최종 실패(빨강, 같은 슬롯
         # 덮어쓰기). 슬롯 `analysis-error`가 중복 bare줄을 구조적으로 막는다.
-        if win._maybe_retry_analysis(err):
+        if win.maybe_retry_analysis(err):
             _err_ev = log_emitter.emit_event(
                 "ANAL", "RUN", platform_tag, err.precard_summary(retrying=True))
             _err_ev.is_continuation = True

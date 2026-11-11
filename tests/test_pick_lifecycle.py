@@ -36,7 +36,7 @@ def _window(qapp):
 
 def _open(win):
     call_view(win, '_start_pick_flow', 'https://youtu.be/abcDEFghijk')
-    assert getattr(win, "_format_picker_controller", None) is not None
+    assert getattr(win, "format_picker_controller", None) is not None
 
 
 def test_error_while_open_closes_table(qapp):
@@ -49,7 +49,7 @@ def test_error_while_open_closes_table(qapp):
     win.action_bar.url_input.setText("https://youtu.be/abcDEFghijk")
     win.on_analyze_error(log_error.AnalysisError(
         log_error.ErrorCode.NOT_FOUND, "HTTP Error 404"))
-    assert getattr(win, "_format_picker_controller", None) is None
+    assert getattr(win, "format_picker_controller", None) is None
     assert win.get_current_app_state() == "IDLE"
 
 
@@ -57,13 +57,13 @@ def test_reentrant_open_replaces_single_table(qapp):
     """열린 채 열기 — 옛 표를 치우고 하나만 남긴다."""
     win = _window(qapp)
     _open(win)
-    first = win._format_picker_controller
+    first = win.format_picker_controller
     removed = []
     orig_remove = first.remove_from_console
     first.remove_from_console = lambda: (removed.append(True), orig_remove())
     call_view(win, '_open_pick', win.state.analysis.extracted)
     assert removed == [True], "옛 표가 콘솔에 잔류했다"
-    assert win._format_picker_controller is not first
+    assert win.format_picker_controller is not first
     assert win.get_current_app_state() == "PICKING"
 
 
@@ -76,7 +76,7 @@ def test_new_analysis_closes_table(qapp, monkeypatch):
     monkeypatch.setattr(win.ctrl, "spawn_analyzer", lambda *a, **k: None)
     monkeypatch.setattr(win._pot_manager, "ensure_ready", lambda *a, **k: None)
     win.run_analysis()
-    assert getattr(win, "_format_picker_controller", None) is None
+    assert getattr(win, "format_picker_controller", None) is None
 
 
 def test_close_is_idempotent(qapp):
@@ -85,7 +85,7 @@ def test_close_is_idempotent(qapp):
     _open(win)
     call_view(win, '_close_pick')
     call_view(win, '_close_pick')
-    assert getattr(win, "_format_picker_controller", None) is None
+    assert getattr(win, "format_picker_controller", None) is None
     assert win.get_current_app_state() == "IDLE"
 
 

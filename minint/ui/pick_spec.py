@@ -50,7 +50,7 @@ class PickSpecMixin:
     def _refresh_pick_spec(self) -> None:
         """pick 표 선택을 분석 카드 2행+태스크 카드에 실시간 반영한다 (동일 세대만)."""
         win = self.win
-        ctrl = getattr(win, "_format_picker_controller", None)
+        ctrl = getattr(win, "format_picker_controller", None)
         if ctrl is None:
             return
         if getattr(ctrl, "_data_seq", None) != getattr(win.state.analysis, "extracted_seq", None):

@@ -44,11 +44,11 @@ def _key_stub(calls, **over):
     """keyPressEvent 전용 스텁 — 조기 반환 분기만 구동한다(super() 미도달)."""
     base = {
         "get_current_app_state": lambda: AppPhase.IDLE,
-        "_startup_coord": SimpleNamespace(_state=ProvisioningState()),
+        "_startup_coord": SimpleNamespace(state=ProvisioningState()),
         "_startup_completed": True,
         "action_bar": SimpleNamespace(url_input=object()),
         "_pick_ctrl": SimpleNamespace(),
-        "_format_picker_controller": None,
+        "format_picker_controller": None,
         "_retry_deps": lambda: calls.append("retry"),
         "download_coord": SimpleNamespace(
             toggle_download=lambda: calls.append("download")),
@@ -64,7 +64,7 @@ def _key_stub(calls, **over):
 def test_enter_with_deps_error_retries_instead_of_downloading():
     calls = []
     ui = _key_stub(calls)
-    ui._startup_coord._state.deps_error_msg = "deps fail: boom"
+    ui._startup_coord.state.deps_error_msg = "deps fail: boom"
 
     ev = _enter()
     MainWindow.keyPressEvent(ui, ev)
@@ -79,7 +79,7 @@ def test_enter_in_pick_confirms_selection_only():
     ui = _key_stub(
         calls,
         get_current_app_state=lambda: AppPhase.PICKING,
-        _format_picker_controller=ctrl,
+        format_picker_controller=ctrl,
     )
 
     ev = _enter()
@@ -124,8 +124,8 @@ def _retry_win(state, *, started, budget, begun):
 def test_retry_deps_while_provisioning_does_not_start_second_batch(state):
     """진행 중인 배치가 결론을 낸다 — 워커를 하나 더 띄우면 같은 의존성을 두 번 받는다."""
     coord = StartupCoordinator(Mock())
-    coord._state.deps_error_msg = "deps fail: boom"
-    coord._state.set_deps(False)
+    coord.state.deps_error_msg = "deps fail: boom"
+    coord.state.set_deps(False)
     started, budget, begun = [], [], []
     coord.start_repair_provisioning = lambda win: started.append(win)
     win = _retry_win(state, started=started, budget=budget, begun=begun)
@@ -135,15 +135,15 @@ def test_retry_deps_while_provisioning_does_not_start_second_batch(state):
     assert started == []
     assert budget == []
     assert begun == []
-    assert coord._state.deps_error_msg == "deps fail: boom"
+    assert coord.state.deps_error_msg == "deps fail: boom"
 
 
 def test_retry_deps_when_idle_restarts_provisioning():
     from minint.infra.provisioning.verdict import State
 
     coord = StartupCoordinator(Mock())
-    coord._state.deps_error_msg = "deps fail: boom"
-    coord._state.set_deps(False)
+    coord.state.deps_error_msg = "deps fail: boom"
+    coord.state.set_deps(False)
     started, budget, begun = [], [], []
     coord.start_repair_provisioning = lambda win: started.append(win)
     win = _retry_win(LifecycleState.IDLE, started=started, budget=budget, begun=begun)
@@ -153,8 +153,8 @@ def test_retry_deps_when_idle_restarts_provisioning():
     assert budget == [1]              # 사람의 결정 — 자동 예산 리셋
     assert begun == [State.DAMAGE]
     assert started == [win]
-    assert coord._state.deps_error_msg == ""
-    assert coord._state.deps_ok is False   # 수급이 끝나야 게이트가 열린다
+    assert coord.state.deps_error_msg == ""
+    assert coord.state.deps_ok is False   # 수급이 끝나야 게이트가 열린다
 
 
 # ── 3. 잠금 해제 지점 ───────────────────────────────────────

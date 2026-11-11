@@ -30,7 +30,7 @@ def _win(**kw):
     for legacy, field in _ANALYSIS_FIELDS.items():
         if legacy in kw:
             setattr(state.analysis, field, kw.pop(legacy))
-    ctrl = kw.get("_format_picker_controller")
+    ctrl = kw.get("format_picker_controller")
     if ctrl is not None and getattr(ctrl, "_data_seq", None) is None:
         ctrl._data_seq = state.analysis.extracted_seq
     return SimpleNamespace(state=state, **kw)
@@ -256,7 +256,7 @@ def test_pick_click_selects_row_and_side():
 
     refreshed = []
     fake = _win(
-        _format_picker_controller=ctrl,
+        format_picker_controller=ctrl,
         console=console,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
@@ -282,7 +282,7 @@ def test_pick_click_ignores_non_data_and_overflow():
     ctrl = _ctrl_for(v_list, a_list)
     _view, console = _seeded_pick_view(ctrl)
     fake = _win(
-        _format_picker_controller=ctrl,
+        format_picker_controller=ctrl,
         console=console,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: None,
@@ -309,7 +309,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
     ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
     fake = _win(
-        _format_picker_controller=ctrl,
+        format_picker_controller=ctrl,
         action_bar=SimpleNamespace(url_input=SimpleNamespace()),
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a)),
@@ -322,7 +322,7 @@ def test_app_wide_filter_routes_keys_regardless_of_focus():
     ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert main_module.MainWindow.eventFilter(fake, other_widget, ev) is True
     assert ctrl.focus_column == "audio"
-    fake._format_picker_controller = None
+    fake.format_picker_controller = None
     ev2 = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
     assert main_module.MainWindow.eventFilter(fake, other_widget, ev2) is False
 
@@ -454,7 +454,7 @@ def test_pick_key_left_right_switch_focus_and_refresh_spec():
     ctrl = _ctrl_for(v_list, a_list)
     refreshed = []
     fake = _win(
-        _format_picker_controller=ctrl,
+        format_picker_controller=ctrl,
         _platform_of_url=lambda *a: "YT",
         _replace_analysis_stream_spec=lambda v, a, p: refreshed.append((v, a, p)),
         _refresh_pick_spec=lambda: call_view(fake, '_refresh_pick_spec'),
@@ -474,7 +474,7 @@ def test_refresh_pick_spec_noops_without_controller():
     """컨트롤러 없으면 카드 갱신도 조용히 스킵."""
 
 
-    fake = _win(_format_picker_controller=None)
+    fake = _win(format_picker_controller=None)
     fake = _with_pick_ctrl(fake)
     call_view(fake, '_refresh_pick_spec')
 
@@ -629,14 +629,14 @@ def test_entry_click_toggles_row_and_all():
     view, console = _seeded_pick_view(ctrl)
 
     def run_click(ri, col=3):
-        fake = _win(_format_picker_controller=ctrl,
+        fake = _win(format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
         return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
 
     assert run_click(1) is True
     assert ctrl.checked == {0, 2} and ctrl.focus_index == 1
-    fake_all = SimpleNamespace(_format_picker_controller=ctrl,
+    fake_all = SimpleNamespace(format_picker_controller=ctrl,
                                console=console)
     fake_all = _with_pick_ctrl(fake_all)
     assert call_view(fake_all, '_on_pick_click', _pos_for_row_id(view, console, 'all', col=3)) is True
@@ -658,7 +658,7 @@ def test_entry_key_routing():
     ctrl = _entry_ctrl(3)
     confirmed = []
     ctrl.entry_confirmed.connect(confirmed.append)
-    fake = _win(_format_picker_controller=ctrl)
+    fake = _win(format_picker_controller=ctrl)
     fake = _with_pick_ctrl(fake)
     key = fake._pick_ctrl._on_entry_key
     key(Qt.Key.Key_Down, Qt.KeyboardModifier.NoModifier)
@@ -688,9 +688,9 @@ def _entry_fake():
             pass
 
     fake = _win(
-        _format_picker_controller=None,
+        format_picker_controller=None,
         _extracted_seq=7,
-        _confirmed_entries=None,
+        confirmed_entries=None,
         _pick_pending=False,
         _pick_targets=[],
         console=_FakeConsole(),
@@ -736,7 +736,7 @@ def test_entry_open_builds_all_checked():
          "url": "https://www.youtube.com/playlist?list=x"},
     ]}
     call_view(fake, '_show_entry_menu', data)
-    ctrl = fake._format_picker_controller
+    ctrl = fake.format_picker_controller
     assert [e["kind"] for e in ctrl.entries] == ["video", "Playlist"]
     assert ctrl.checked == {0, 1}
 
@@ -752,14 +752,14 @@ def test_entry_confirm_stores_and_closes():
         {"title": "c", "ie_key": "Youtube", "duration": 60, "url": "https://youtu.be/c"},
     ]}
     call_view(fake, '_show_entry_menu', data)
-    ctrl = fake._format_picker_controller
+    ctrl = fake.format_picker_controller
     ctrl.toggle_index(0)
     call_view(fake, '_on_entry_confirmed', [e for i, e in enumerate(ctrl.entries) if i in ctrl.checked])
-    assert fake._confirmed_entries == {
+    assert fake.confirmed_entries == {
         "seq": 7, "source": "",
         "urls": ["https://youtu.be/b", "https://youtu.be/c"],
         "download_urls": ["https://youtu.be/b", "https://youtu.be/c"]}
-    assert fake._format_picker_controller is None  # 닫힘
+    assert fake.format_picker_controller is None  # 닫힘
     assert all(cid != "spec-7" for cid, _ in replaced)  # 레거시 확정줄 없음
 
 
@@ -768,11 +768,11 @@ def test_entry_cancel_forgets():
 
     _ensure_qapp()
     fake, _replaced = _entry_fake()
-    fake._confirmed_entries = {"seq": 7, "urls": ["https://youtu.be/a"]}
-    fake._format_picker_controller = _entry_ctrl(1)
+    fake.confirmed_entries = {"seq": 7, "urls": ["https://youtu.be/a"]}
+    fake.format_picker_controller = _entry_ctrl(1)
     call_view(fake, '_on_entry_cancelled')
-    assert fake._confirmed_entries is None
-    assert fake._format_picker_controller is None
+    assert fake.confirmed_entries is None
+    assert fake.format_picker_controller is None
 
 
 def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
@@ -786,7 +786,7 @@ def _toggle_fake(confirmed, seq=7, source="https://youtu.be/pl", Dassault=None):
     fake = _win(
         _analysis_failed=False,
         _extracted_seq=seq,
-        _confirmed_entries=confirmed,
+        confirmed_entries=confirmed,
         base_anim_url=source,
         action_bar=SimpleNamespace(
             url_input=SimpleNamespace(text=lambda: Dassault if Dassault is not None else source)),
@@ -898,7 +898,7 @@ def test_toggle_multi_opens_entry_not_download():
     fake = _win(
         _analysis_failed=False,
         _extracted_seq=7,
-        _confirmed_entries=None,
+        confirmed_entries=None,
         base_anim_url="",
         action_bar=SimpleNamespace(url_input=SimpleNamespace(
             text=lambda: "https://youtu.be/a\nhttps://youtu.be/b\njunk")),
@@ -939,7 +939,7 @@ def test_toggle_single_invalid_still_fails():
     fake = _win(
         _analysis_failed=False,
         _extracted_seq=7,
-        _confirmed_entries=None,
+        confirmed_entries=None,
         base_anim_url="",
         action_bar=SimpleNamespace(url_input=SimpleNamespace(text=lambda: "hello")),
         cfg={},
@@ -1007,7 +1007,7 @@ def test_entry_click_outside_box_moves_focus_only():
     view, console = _seeded_pick_view(ctrl)
 
     def run_click(ri, col):
-        fake = _win(_format_picker_controller=ctrl,
+        fake = _win(format_picker_controller=ctrl,
                                console=console)
         fake = _with_pick_ctrl(fake)
         return call_view(fake, '_on_pick_click', _pos_for_row_id(view, console, ri, col=col))
@@ -1045,16 +1045,16 @@ def test_space_routing_entry_only():
     ui = SimpleNamespace(
         action_bar=SimpleNamespace(url_input=SimpleNamespace()))
     ui = _with_pick_ctrl(ui)
-    ui._format_picker_controller = _entry_ctrl(3)
+    ui.format_picker_controller = _entry_ctrl(3)
     ui._on_entry_key = lambda k, m: call_view(ui, '_on_entry_key', k, m)
     ui._on_pick_key = lambda k, m: call_view(ui, '_on_pick_key', k, m)
     ui._pick_active = lambda: ui._pick_ctrl._pick_active()
     assert main_module.MainWindow.eventFilter(
         ui, object(), _FakeEvent(Qt.Key.Key_Space)) is True
-    assert ui._format_picker_controller.checked == set()
+    assert ui.format_picker_controller.checked == set()
 
     # 포맷 표에선 Space素通り (버튼 키보드 확정 유지).
-    ui._format_picker_controller = FormatPickerController(
+    ui.format_picker_controller = FormatPickerController(
         variants=variants_from_lists(
             [{"id": "137", "height": 1080}], []))
     assert main_module.MainWindow.eventFilter(
@@ -1077,7 +1077,7 @@ def test_entry_confirm_playlists_video_total():
     }}
     call_view(fake, '_on_entry_confirmed', [{'title': 'pa', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=a'}, {'title': 'pb', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=b'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
-    assert fake._confirmed_entries["video_total"] == 3
+    assert fake.confirmed_entries["video_total"] == 3
 
 
 def test_entry_confirm_mixed_stores_flat_urls():
@@ -1092,7 +1092,7 @@ def test_entry_confirm_mixed_stores_flat_urls():
     }}
     call_view(fake, '_on_entry_confirmed', [{'title': 'v', 'kind': 'video', 'url': 'https://youtu.be/v'}, {'title': 'pa', 'kind': 'Playlist', 'url': 'https://www.youtube.com/playlist?list=a'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
-    assert fake._confirmed_entries["download_urls"] == [
+    assert fake.confirmed_entries["download_urls"] == [
         "https://youtu.be/v", "https://youtu.be/v1"]
 
 
@@ -1103,7 +1103,7 @@ def test_entry_confirm_stores_urls_without_spec_line():
     fake, replaced = _entry_fake()
     call_view(fake, '_on_entry_confirmed', [{'title': 'a', 'kind': 'video', 'duration': 60, 'url': 'https://youtu.be/a'}, {'title': 'b', 'kind': 'video', 'duration': 60, 'url': 'https://youtu.be/b'}])
     assert all(cid != "spec-7" for cid, _ in replaced)
-    assert fake._confirmed_entries["urls"] == [
+    assert fake.confirmed_entries["urls"] == [
         "https://youtu.be/a", "https://youtu.be/b"]
 
 
@@ -1121,7 +1121,7 @@ def test_entry_open_shows_playlist_member_total():
         {"title": "v3", "url": "https://youtu.be/v3"},
     ]}}
     call_view(fake, '_show_entry_menu', data)
-    ctrl = fake._format_picker_controller
+    ctrl = fake.format_picker_controller
     assert ctrl.entries[0]["duration"] == 180
 
 
@@ -1135,7 +1135,7 @@ def test_entry_open_playlist_without_expansion_stays_unknown():
          "url": "https://www.youtube.com/playlist?list=x"},
     ]}
     call_view(fake, '_show_entry_menu', data)
-    ctrl = fake._format_picker_controller
+    ctrl = fake.format_picker_controller
     assert ctrl.entries[0]["duration"] is None
 
 
@@ -1174,7 +1174,7 @@ def test_entry_open_passes_playlist_count():
         {"title": "v2", "duration": 120, "url": "https://youtu.be/v2"},
     ]}}
     call_view(fake, '_show_entry_menu', data)
-    ctrl = fake._format_picker_controller
+    ctrl = fake.format_picker_controller
     assert ctrl.entries[0]["count"] == 2
 
 
@@ -1201,7 +1201,7 @@ def test_entry_confirm_expands_playlists_to_videos():
         {"title": "v", "kind": "video", "url": "https://youtu.be/solo"},
     ]
     call_view(fake, '_on_entry_confirmed', entries)
-    saved = fake._confirmed_entries
+    saved = fake.confirmed_entries
     assert saved["urls"] == [
         "https://www.youtube.com/playlist?list=x",
         "https://www.youtube.com/playlist?list=empty",

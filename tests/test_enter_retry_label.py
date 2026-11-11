@@ -17,7 +17,7 @@ def test_download_request_router_prefers_retry_on_deps_error():
     provisioning = ProvisioningState()
     ui = SimpleNamespace(
         state=SimpleNamespace(provisioning=provisioning),
-        _startup_coord=SimpleNamespace(_state=provisioning),
+        _startup_coord=SimpleNamespace(state=provisioning),
         _retry_deps=lambda: calls.append("retry"),
         download_coord=SimpleNamespace(
             toggle_download=lambda: calls.append("download")),
@@ -27,7 +27,7 @@ def test_download_request_router_prefers_retry_on_deps_error():
     MainWindow._on_download_requested(ui)
     assert calls == ["retry"]
 
-    ui._startup_coord._state.deps_error_msg = ""
+    ui._startup_coord.state.deps_error_msg = ""
     MainWindow._on_download_requested(ui)
     assert calls == ["retry", "download"]
 

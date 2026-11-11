@@ -857,3 +857,12 @@ def _download_vod(ctx, url: str) -> bool | str:
     )
     _emit_error_log(ctx, url, f"download failed: {err}", ctx.failed_targets)
     return False
+
+# 공개 진입점 — 사이트 계층의 순수 헬퍼를 테스트/호출자가 비공개 이름 없이 쓴다.
+download_vod = _download_vod
+title_core = _title_core
+normalize_title = _normalize_title
+already_have = _already_have
+probe_local = _probe_local
+ensure_pot_server_ready = _ensure_pot_server_ready
+provision_sync = _provision_sync

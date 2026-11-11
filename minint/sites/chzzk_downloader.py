@@ -477,3 +477,9 @@ _MEDIA_DEFAULT_EXT = {"vod": "mp4", "clip": "mp4", "live": "mp4", "audio": "mp3"
 
 def _media_ext(kind) -> str:
     return _MEDIA_DEFAULT_EXT.get(str(kind or "").strip().lower(), "mp4")
+
+# 공개 진입점 — 사이트 계층의 순수 헬퍼를 테스트/호출자가 비공개 이름 없이 쓴다.
+download_chzzk = _download_chzzk
+http_download = _http_download
+pick_chzzk_format = _pick_chzzk_format
+chzzk_thumb_url = _chzzk_thumb_url

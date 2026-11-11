@@ -474,7 +474,7 @@ class _EndFake:
         gs.pot_retry_done = set(self._pot_retry_done)
         return gs
 
-    def _maybe_retry_analysis(self, err_msg):
+    def maybe_retry_analysis(self, err_msg):
         return False
 
     def on_analyze_success(self, data):
@@ -767,7 +767,7 @@ def test_pilot_hook_gated_off_by_default(monkeypatch):
     import minint.entry as mw
 
     monkeypatch.delenv("MININT_ENABLE_PILOT", raising=False)
-    assert mw._maybe_start_pilot(object()) is False
+    assert mw.maybe_start_pilot(object()) is False
 
 
 def test_pilot_hook_gated_on_with_env(monkeypatch):
@@ -786,9 +786,9 @@ def test_pilot_hook_gated_on_with_env(monkeypatch):
     from types import SimpleNamespace
 
     win = SimpleNamespace()
-    assert mw._maybe_start_pilot(win) is True
+    assert mw.maybe_start_pilot(win) is True
     assert calls == [win]
-    assert win._pilot_hook is not None
+    assert win.pilot_hook is not None
 
 
 def test_pilot_hook_has_no_eval():
@@ -806,4 +806,4 @@ def test_pilot_gate_frozen_closed(monkeypatch):
 
     monkeypatch.setenv("MININT_ENABLE_PILOT", "1")
     monkeypatch.setattr(_mw.config, "is_frozen", lambda: True)
-    assert _mw._maybe_start_pilot(object()) is False
+    assert _mw.maybe_start_pilot(object()) is False

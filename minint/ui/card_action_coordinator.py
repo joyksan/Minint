@@ -457,7 +457,7 @@ def _act_save(win, task, task_id) -> None:
     # [sav] 저장 확정 — 이 카드 표가 열려 있을 때만 동작한다.
     with guard(Boundary.UI_SLOT, "card_action_coordinator._act_save:502"):
         if win._pick_ctrl._task_pick_open(task_id):
-            ctrl = getattr(win, "_format_picker_controller", None)
+            ctrl = getattr(win, "format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
 
@@ -661,7 +661,7 @@ def _bact_save(win, tm, batch, batch_id) -> None:
     # [sav] 저장 확정 — 이 배치 표가 열려 있을 때만 동작한다.
     with guard(Boundary.UI_SLOT, "card_action_coordinator._bact_save:738"):
         if win._pick_ctrl._batch_pick_open(batch_id):
-            ctrl = getattr(win, "_format_picker_controller", None)
+            ctrl = getattr(win, "format_picker_controller", None)
             if ctrl is not None and hasattr(ctrl, "on_enter"):
                 ctrl.on_enter()
 

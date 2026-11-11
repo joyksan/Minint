@@ -31,6 +31,10 @@ class _FakeWorker:
             if _sig is not None:
                 _sig.connect(_slot)
 
+    @property
+    def state(self):
+        return self._live_state
+
     def isRunning(self):
         return True
 
@@ -58,7 +62,7 @@ def test_spawn_neutralizes_previous_worker(monkeypatch):
     assert old.started is True
     ctrl.spawn_worker(["https://youtu.be/bbb"], {}, "auto", "auto")
     assert ctrl.worker_dl is not old
-    assert old._live_state["canceled"] is True, "旧 워커 미취소 — 부활 가능"
+    assert old.state["canceled"] is True, "旧 워커 미취소 — 부활 가능"
     # 해제됐으므로 이후 취소 송신이旧 슬롯에 닿지 않는다.
     ctrl.canceled_changed.emit(True)
     assert old._on_canceled.call_count == 0

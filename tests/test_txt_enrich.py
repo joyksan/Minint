@@ -156,7 +156,7 @@ def test_guard_drops_inactive_txt_slot(qapp):
         raw_mod.flush(timeout=2.0)
         qapp.processEvents()
         before = win.console.view.model().rowCount()
-        win._render_concise(
+        win.render_concise(
             LogEvent(stage="ANAL", status="RUN", scope="YT",
                      msg="loading... · (1/2)",
                      component_id="txt-progress#gone", is_progress=True),
